@@ -1,24 +1,25 @@
+import { useQuery } from '@tanstack/react-query';
 import { Building2, Mail, MapPin, Phone } from 'lucide-react';
+import { useAuth } from '@/auth/AuthContext';
 import { Card, CardHeader, Badge, PageHeader, Skeleton } from '@/components/ui/Card';
 import { formatDate, formatVnd } from '@/lib/format';
-
-/** BM1 — Hồ sơ đại lý. Data được load từ /dealers/:id hoặc /auth/profile khi có API. */
-const MOCK_PROFILE = {
-  id:           'mock-id',
-  code:         'DL-001',
-  name:         'Đại lý Minh Phát',
-  phone:        '0901234567',
-  address:      '123 Nguyễn Văn Linh, Quận 7',
-  email:        'dealer1@agenthub.vn',
-  district:     { name: 'Quận 7' },
-  tier:         { name: 'Loại 1', maxDebt: 10_000_000 },
-  receivedDate: '2024-03-15T00:00:00.000Z',
-  status:       'ACTIVE' as const,
-  currentDebt:  4_200_000,
-};
+import { api } from '@/lib/api/client';
+import { errorMessage } from '@/lib/api/errors';
+import type { DealerProfile } from '@/lib/api/types';
 
 export default function ProfilePage() {
-  const p = MOCK_PROFILE;
+  const { user } = useAuth();
+  const profile = useQuery({
+    queryKey: ['dealer-profile', user?.dealerId],
+    enabled: !!user?.dealerId,
+    queryFn: async () => (await api.get<DealerProfile>(`/dealers/${user!.dealerId}`)).data,
+  });
+  const p = profile.data;
+
+  if (profile.isLoading) return <div className="space-y-3"><Skeleton /><Skeleton /><Skeleton /></div>;
+  if (profile.error || !p) {
+    return <p role="alert" className="text-sm text-danger">{errorMessage(profile.error ?? new Error('Tài khoản chưa liên kết hồ sơ đại lý.'))}</p>;
+  }
 
   return (
     <>

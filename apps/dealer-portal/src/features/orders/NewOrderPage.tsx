@@ -5,15 +5,10 @@ import { Card, CardHeader, PageHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Select, Textarea } from '@/components/ui/Fields';
 import { formatVnd } from '@/lib/format';
-
-/** Mock SKUs — P1 dev thay bằng useQuery khi có API. */
-const MOCK_SKUS = [
-  { id: 'sku-1', code: 'SP-001', productName: 'Gạo tám thơm',     unit: 'Kg',    exportPrice: 32_000 },
-  { id: 'sku-2', code: 'SP-002', productName: 'Gạo tám thơm',     unit: 'Thùng', exportPrice: 320_000 },
-  { id: 'sku-3', code: 'SP-003', productName: 'Nước mắm Phú Quốc', unit: 'Chai', exportPrice: 51_000 },
-  { id: 'sku-4', code: 'SP-004', productName: 'Dầu ăn Tường An',  unit: 'Lít',   exportPrice: 56_100 },
-  { id: 'sku-5', code: 'SP-005', productName: 'Nước ngọt Pepsi',   unit: 'Thùng', exportPrice: 285_000 },
-];
+import { useAuth } from '@/auth/AuthContext';
+import { errorMessage } from '@/lib/api/errors';
+import { useCatalog } from '@/features/catalog/api';
+import { useCreateSalesOrder, useWarehouses } from './api';
 
 interface LineItem {
   skuId: string;
@@ -22,9 +17,15 @@ interface LineItem {
 
 export default function NewOrderPage() {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const catalog = useCatalog();
+  const warehouses = useWarehouses();
+  const createOrder = useCreateSalesOrder();
   const [lines, setLines]   = useState<LineItem[]>([{ skuId: '', quantity: 1 }]);
   const [notes, setNotes]   = useState('');
-  const [submitting, setSubmitting] = useState(false);
+  const [warehouseId, setWarehouseId] = useState('');
+  const skus = catalog.data?.items ?? [];
+  const selectedWarehouseId = warehouseId || warehouses.data?.[0]?.id || '';
 
   const addLine = () => setLines((l) => [...l, { skuId: '', quantity: 1 }]);
   const removeLine = (i: number) => setLines((l) => l.filter((_, idx) => idx !== i));
@@ -32,30 +33,45 @@ export default function NewOrderPage() {
   const setQty     = (i: number, qty: number)   => setLines((l) => l.map((x, idx) => idx === i ? { ...x, quantity: Math.max(1, qty) } : x));
 
   const total = lines.reduce((sum, ln) => {
-    const sku = MOCK_SKUS.find((s) => s.id === ln.skuId);
+    const sku = skus.find((s) => s.id === ln.skuId);
     return sum + (sku ? sku.exportPrice * ln.quantity : 0);
   }, 0);
 
-  const canSubmit = lines.some((l) => l.skuId);
+  const canSubmit = !!user?.dealerId && !!selectedWarehouseId && lines.some((l) => l.skuId);
 
-  const handleSubmit = async () => {
-    setSubmitting(true);
-    // TODO: gọi API POST /sales-orders khi P4 backend sẵn sàng
-    await new Promise((r) => setTimeout(r, 800));
-    setSubmitting(false);
-    navigate('/orders');
+  const handleSubmit = () => {
+    if (!user?.dealerId || !selectedWarehouseId) return;
+    createOrder.mutate({
+      dealerId: user.dealerId,
+      warehouseId: selectedWarehouseId,
+      notes: notes.trim() || undefined,
+      items: lines.filter((line) => line.skuId).map(({ skuId, quantity }) => ({ skuId, quantity })),
+    }, { onSuccess: () => navigate('/orders') });
   };
 
   return (
     <>
       <PageHeader title="Đặt hàng mới" description="Chọn sản phẩm và số lượng để tạo đơn hàng." />
 
+      {(catalog.error || warehouses.error || createOrder.error) && (
+        <p role="alert" className="mb-4 rounded-xl bg-danger-soft px-4 py-3 text-sm text-danger">
+          {errorMessage(createOrder.error ?? catalog.error ?? warehouses.error)}
+        </p>
+      )}
+
       <div className="grid gap-5 lg:grid-cols-[1fr_280px]">
         <Card>
           <CardHeader title="Danh sách sản phẩm" />
           <div className="p-5 space-y-3">
+            <Select label="Kho giao hàng" required value={selectedWarehouseId} onChange={(e) => setWarehouseId(e.target.value)}>
+              <option value="">— Chọn kho —</option>
+              {(warehouses.data ?? []).map((warehouse) => (
+                <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>
+              ))}
+            </Select>
+            {catalog.isLoading && <p className="text-sm text-muted">Đang tải danh mục sản phẩm…</p>}
             {lines.map((ln, i) => {
-              const sku = MOCK_SKUS.find((s) => s.id === ln.skuId);
+              const sku = skus.find((s) => s.id === ln.skuId);
               return (
                 <div key={i} className="grid grid-cols-[1fr_auto_auto_auto] items-end gap-3">
                   <Select
@@ -64,7 +80,7 @@ export default function NewOrderPage() {
                     onChange={(e) => setSkuId(i, e.target.value)}
                   >
                     <option value="">— Chọn sản phẩm —</option>
-                    {MOCK_SKUS.map((s) => (
+                    {skus.map((s) => (
                       <option key={s.id} value={s.id}>{s.productName} ({s.unit})</option>
                     ))}
                   </Select>
@@ -129,7 +145,7 @@ export default function NewOrderPage() {
               Giá xuất tính theo bảng giá hiện hành. Đơn hàng cần được phê duyệt trước khi giao.
             </p>
             <div className="flex flex-col gap-2">
-              <Button loading={submitting} disabled={!canSubmit} onClick={handleSubmit} className="w-full">
+              <Button loading={createOrder.isPending} disabled={!canSubmit || catalog.isLoading || warehouses.isLoading} onClick={handleSubmit} className="w-full">
                 Gửi đơn hàng
               </Button>
               <Button variant="secondary" onClick={() => navigate('/orders')} className="w-full">

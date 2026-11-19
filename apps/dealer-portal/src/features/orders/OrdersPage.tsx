@@ -6,16 +6,10 @@ import { DataTable, type Column } from '@/components/ui/DataTable';
 import { Input, Select } from '@/components/ui/Fields';
 import { Button } from '@/components/ui/Button';
 import { formatDate, formatVnd } from '@/lib/format';
+import { errorMessage } from '@/lib/api/errors';
+import { useSalesOrders } from './api';
 import type { SalesOrder, OrderStatus } from '@/lib/api/types';
 import { OrderStatusBadge } from './badges';
-
-const MOCK_ORDERS: SalesOrder[] = [
-  { id: 'o1', orderNumber: 'DH-2026-0042', status: 'SHIPPED',          totalAmount: 2_100_000, createdAt: '2026-11-10T08:00:00.000Z', approvedAt: '2026-11-10T10:00:00.000Z', items: [] },
-  { id: 'o2', orderNumber: 'DH-2026-0040', status: 'PENDING_APPROVAL', totalAmount: 650_000,   createdAt: '2026-11-12T09:00:00.000Z', items: [] },
-  { id: 'o3', orderNumber: 'DH-2026-0038', status: 'COMPLETED',        totalAmount: 850_000,   createdAt: '2026-11-05T07:00:00.000Z', approvedAt: '2026-11-05T09:00:00.000Z', items: [] },
-  { id: 'o4', orderNumber: 'DH-2026-0031', status: 'COMPLETED',        totalAmount: 1_250_000, createdAt: '2026-10-28T08:00:00.000Z', approvedAt: '2026-10-28T11:00:00.000Z', items: [] },
-  { id: 'o5', orderNumber: 'DH-2026-0025', status: 'CANCELLED',        totalAmount: 300_000,   createdAt: '2026-10-20T08:00:00.000Z', items: [] },
-];
 
 const STATUS_OPTIONS: Array<{ value: string; label: string }> = [
   { value: '', label: 'Mọi trạng thái' },
@@ -30,11 +24,11 @@ const STATUS_OPTIONS: Array<{ value: string; label: string }> = [
 export default function OrdersPage() {
   const [search, setSearch]   = useState('');
   const [status, setStatus]   = useState('');
+  const orders = useSalesOrders(status);
 
-  const rows = MOCK_ORDERS.filter((o) => {
+  const rows = (orders.data?.items ?? []).filter((o) => {
     const matchSearch = !search || o.orderNumber.toLowerCase().includes(search.toLowerCase());
-    const matchStatus = !status || o.status === status;
-    return matchSearch && matchStatus;
+    return matchSearch;
   });
 
   const columns: Column<SalesOrder>[] = [
@@ -80,9 +74,11 @@ export default function OrdersPage() {
           </div>
         </div>
 
+        {orders.error && <p role="alert" className="px-4 py-3 text-sm text-danger">{errorMessage(orders.error)}</p>}
         <DataTable
           columns={columns}
           rows={rows}
+          loading={orders.isLoading}
           rowKey={(o) => o.id}
           emptyTitle="Không tìm thấy đơn hàng"
           emptyDescription="Thử thay đổi bộ lọc hoặc đặt đơn hàng mới."

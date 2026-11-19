@@ -28,11 +28,11 @@ const DEALER_DATA = [
 
 // Đồng bộ với admin-web mock: 5 mặt hàng, 3 đơn vị tính (QĐ2), giá xuất = 102% giá nhập (QĐ3)
 const SKUS_SEED = [
-  { id: 'sku-1', code: 'MH01', productName: 'Gạo ST25',         category: 'Lương thực', unit: 'Bao',   exportPrice: 306_000 },
-  { id: 'sku-2', code: 'MH02', productName: 'Dầu ăn Simply 1L', category: 'Gia vị',     unit: 'Thùng', exportPrice: 459_000 },
-  { id: 'sku-3', code: 'MH03', productName: 'Nước mắm Nam Ngư', category: 'Gia vị',     unit: 'Thùng', exportPrice: 285_600 },
-  { id: 'sku-4', code: 'MH04', productName: 'Đường Biên Hòa',   category: 'Lương thực', unit: 'Bao',   exportPrice: 224_400 },
-  { id: 'sku-5', code: 'MH05', productName: 'Trà Lipton',       category: 'Đồ uống',    unit: 'Hộp',   exportPrice: 61_200  },
+  { id: 'sku-1', productId: 'product-1', code: 'MH01', productName: 'Gạo ST25',         category: 'Lương thực', unit: 'Bao',   exportPrice: 306_000 },
+  { id: 'sku-2', productId: 'product-2', code: 'MH02', productName: 'Dầu ăn Simply 1L', category: 'Gia vị',     unit: 'Thùng', exportPrice: 459_000 },
+  { id: 'sku-3', productId: 'product-3', code: 'MH03', productName: 'Nước mắm Nam Ngư', category: 'Gia vị',     unit: 'Thùng', exportPrice: 285_600 },
+  { id: 'sku-4', productId: 'product-4', code: 'MH04', productName: 'Đường Biên Hòa',   category: 'Lương thực', unit: 'Bao',   exportPrice: 224_400 },
+  { id: 'sku-5', productId: 'product-5', code: 'MH05', productName: 'Trà Lipton',       category: 'Đồ uống',    unit: 'Hộp',   exportPrice: 61_200  },
 ];
 
 const PROMOTIONS_SEED = [
@@ -132,9 +132,17 @@ on('GET', '/auth/profile', (c) => {
 
 /* Catalog */
 on('GET', '/categories', () => ok([
-  { id: 'cat-1', code: 'TP', name: 'Thực phẩm' },
-  { id: 'cat-2', code: 'DU', name: 'Đồ uống' },
+  { id: 'cat-1', code: 'LT', name: 'Lương thực' },
+  { id: 'cat-2', code: 'GV', name: 'Gia vị' },
+  { id: 'cat-3', code: 'DU', name: 'Đồ uống' },
 ]));
+
+on('GET', '/products', () => ok(SKUS_SEED.map((sku) => ({
+  id: sku.productId,
+  code: sku.code,
+  name: sku.productName,
+  categoryId: sku.category === 'Lương thực' ? 'cat-1' : sku.category === 'Gia vị' ? 'cat-2' : 'cat-3',
+}))));
 
 on('GET', '/skus', (c) => {
   if (!c.user) return fail(401, 'UNAUTHORIZED', 'Unauthorized');
@@ -143,9 +151,25 @@ on('GET', '/skus', (c) => {
   return ok(list);
 });
 
+on('GET', '/pricing', (c) => {
+  if (!c.user) return fail(401, 'UNAUTHORIZED', 'Unauthorized');
+  return ok(SKUS_SEED.map((sku) => ({
+    id: `price-${sku.id}`,
+    skuId: sku.id,
+    exportPrice: sku.exportPrice,
+    effectiveFrom: daysAgo(30),
+    effectiveTo: null,
+  })));
+});
+
 on('GET', '/promotions', (c) => {
   if (!c.user) return fail(401, 'UNAUTHORIZED', 'Unauthorized');
   return ok(PROMOTIONS_SEED.filter((p) => p.isActive));
+});
+
+on('GET', '/warehouses', (c) => {
+  if (!c.user) return fail(401, 'UNAUTHORIZED', 'Unauthorized');
+  return ok([{ id: 'warehouse-1', code: 'WH01', name: 'Kho chính' }]);
 });
 
 /* Dealer profile */
@@ -201,7 +225,7 @@ on('POST', '/sales-orders', (c) => {
   if (!c.user) return fail(401, 'UNAUTHORIZED', 'Unauthorized');
   const dealerId = c.user.dealerId!;
   const st = state.get(dealerId)!;
-  const lines: Array<{ skuId: string; quantity: number }> = c.body?.lines ?? [];
+  const lines: Array<{ skuId: string; quantity: number }> = c.body?.items ?? c.body?.lines ?? [];
   if (!lines.length) return fail(400, 'VALIDATION_ERROR', 'Đơn hàng cần ít nhất một sản phẩm');
   const items = lines.map((l, i) => {
     const sku = SKUS_SEED.find((s) => s.id === l.skuId);

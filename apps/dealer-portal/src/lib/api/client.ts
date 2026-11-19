@@ -2,8 +2,12 @@ import { ApiError } from './errors';
 import { handleMock } from '@/mocks/mock-server';
 import type { ApiResponse, Pagination } from './types';
 
-const BASE_URL: string = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:4000/api/v1';
-const API_MODE = import.meta.env.VITE_API_MODE === 'real' ? 'real' : 'mock';
+const configuredBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:4000/api/v1').replace(/\/+$/, '');
+const API_PREFIX = '/api/v1';
+const BASE_URL = configuredBaseUrl.endsWith(API_PREFIX)
+  ? configuredBaseUrl
+  : `${configuredBaseUrl}${API_PREFIX}`;
+export const API_MODE = import.meta.env.VITE_API_MODE === 'real' ? 'real' : 'mock';
 
 const TOKEN_KEY = 'agenthub.dealer.token';
 export const tokenStore = {

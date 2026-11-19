@@ -1,36 +1,31 @@
 import { useParams, Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
-import { Card, CardHeader, PageHeader, Badge } from '@/components/ui/Card';
+import { Card, CardHeader, PageHeader } from '@/components/ui/Card';
 import { formatDate, formatVnd } from '@/lib/format';
-import type { SalesOrder, OrderStatus } from '@/lib/api/types';
+import { errorMessage } from '@/lib/api/errors';
+import { useSalesOrder } from './api';
+import type { OrderStatus } from '@/lib/api/types';
 import { OrderStatusBadge } from './badges';
-
-/** Mock chi tiết đơn hàng — thay bằng useQuery GET /sales-orders/:id khi có API. */
-const MOCK_DETAIL: SalesOrder = {
-  id:          'o1',
-  orderNumber: 'DH-2026-0042',
-  status:      'SHIPPED',
-  totalAmount: 2_100_000,
-  createdAt:   '2026-11-10T08:00:00.000Z',
-  approvedAt:  '2026-11-10T10:00:00.000Z',
-  notes:       'Giao trước 17h, liên hệ anh Nam.',
-  items: [
-    { id: 'i1', skuId: 'sku-2', skuCode: 'SP-002', productName: 'Gạo tám thơm',     unit: 'Thùng', quantity: 5,  unitPrice: 320_000, amount: 1_600_000 },
-    { id: 'i2', skuId: 'sku-3', skuCode: 'SP-003', productName: 'Nước mắm Phú Quốc', unit: 'Chai',  quantity: 10, unitPrice: 51_000,  amount: 510_000  },
-  ],
-};
-
-const TIMELINE = [
-  { label: 'Đơn hàng được tạo',    time: '2026-11-10T08:00:00.000Z', done: true },
-  { label: 'Đã duyệt',             time: '2026-11-10T10:00:00.000Z', done: true },
-  { label: 'Đang chuẩn bị hàng',  time: null, done: true },
-  { label: 'Đang giao hàng',       time: null, done: true },
-  { label: 'Giao hàng thành công', time: null, done: false },
-];
 
 export default function OrderDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const order = MOCK_DETAIL; // Thay: const { data: order } = useOrder(id)
+  const orderQuery = useSalesOrder(id);
+  const order = orderQuery.data;
+
+  if (orderQuery.isLoading) return <p className="text-sm text-muted">Đang tải đơn hàng…</p>;
+  if (orderQuery.error || !order) {
+    return <p role="alert" className="text-sm text-danger">{errorMessage(orderQuery.error ?? new Error('Không tìm thấy đơn hàng'))}</p>;
+  }
+
+  const approved = !!order.approvedAt || !['DRAFT', 'PENDING_APPROVAL', 'CANCELLED'].includes(order.status);
+  const shipped = ['SHIPPED', 'COMPLETED'].includes(order.status);
+  const completed = order.status === 'COMPLETED';
+  const timeline = [
+    { label: 'Đơn hàng được tạo', time: order.createdAt, done: true },
+    { label: 'Đã duyệt', time: order.approvedAt ?? null, done: approved },
+    { label: 'Đang giao hàng', time: null, done: shipped },
+    { label: 'Giao hàng thành công', time: null, done: completed },
+  ];
 
   return (
     <>
@@ -65,10 +60,10 @@ export default function OrderDetailPage() {
                   {order.items.map((item) => (
                     <tr key={item.id} className="border-b border-line last:border-0">
                       <td className="px-4 py-3">
-                        <p className="font-medium">{item.productName}</p>
-                        <p className="text-xs text-muted font-mono">{item.skuCode}</p>
+                        <p className="font-medium">{item.productName ?? item.sku?.product?.name ?? item.skuCode ?? item.sku?.code}</p>
+                        <p className="text-xs text-muted font-mono">{item.skuCode ?? item.sku?.code}</p>
                       </td>
-                      <td className="px-4 py-3 text-muted">{item.unit}</td>
+                      <td className="px-4 py-3 text-muted">{item.unit ?? item.sku?.unit}</td>
                       <td className="px-4 py-3 text-right tabular">{formatVnd(item.unitPrice)}</td>
                       <td className="px-4 py-3 text-right tabular">{item.quantity}</td>
                       <td className="px-4 py-3 text-right tabular font-medium">{formatVnd(item.amount)}</td>
@@ -98,7 +93,7 @@ export default function OrderDetailPage() {
             <CardHeader title="Tiến trình đơn hàng" />
             <div className="p-5">
               <ol className="relative space-y-4 border-l border-line pl-5">
-                {TIMELINE.map((step, i) => (
+                {timeline.map((step, i) => (
                   <li key={i} className="relative">
                     <div className={`absolute -left-[21px] flex size-4 items-center justify-center rounded-full border-2 ${step.done ? 'border-brand bg-brand' : 'border-line bg-surface'}`}>
                       {step.done && <div className="size-1.5 rounded-full bg-white" />}

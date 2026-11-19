@@ -7,6 +7,7 @@ import { Lock, Mail, PackageSearch, ShieldCheck, ShoppingCart, Wallet } from 'lu
 import { useAuth } from '@/auth/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Fields';
+import { API_MODE } from '@/lib/api/client';
 import { errorMessage } from '@/lib/api/errors';
 
 const schema = z.object({
@@ -86,6 +87,9 @@ export default function LoginPage() {
           </div>
           <h2 className="text-2xl font-bold tracking-tight">Đăng nhập</h2>
           <p className="mt-1 mb-7 text-sm text-muted">Đăng nhập vào cổng thông tin đại lý.</p>
+          <p className="mb-4 rounded-lg bg-surface-2 px-3 py-2 text-xs text-muted">
+            Chế độ kết nối: <span className="font-semibold text-ink">{API_MODE === 'real' ? 'Backend thật' : 'Mock'}</span>
+          </p>
 
           <form onSubmit={onSubmit} className="space-y-4" noValidate>
             <Input label="Email" type="email" autoComplete="username" placeholder="daily@agenthub.vn"
@@ -101,9 +105,14 @@ export default function LoginPage() {
           </form>
 
           <div className="mt-8 rounded-2xl border border-dashed border-line p-4">
-            <p className="mb-3 text-xs font-medium text-muted">Tài khoản demo · mật khẩu: password123</p>
+            <p className="mb-3 text-xs font-medium text-muted">
+              {API_MODE === 'real' ? 'Tài khoản seed backend · mật khẩu: password123' : 'Tài khoản demo · mật khẩu: password123'}
+            </p>
             <div className="flex flex-wrap gap-2">
-              {[{ label: 'Đại lý A', email: 'dealer1@agenthub.vn' }, { label: 'Đại lý B', email: 'dealer2@agenthub.vn' }].map((d) => (
+              {(API_MODE === 'real'
+                ? [{ label: 'Đại lý seed', email: 'dealer1@agenthub.vn' }]
+                : [{ label: 'Đại lý A', email: 'dealer1@agenthub.vn' }, { label: 'Đại lý B', email: 'dealer2@agenthub.vn' }]
+              ).map((d) => (
                 <button key={d.email} type="button" onClick={() => fill(d.email)}
                   className="cursor-pointer rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium transition-colors hover:border-brand hover:text-brand">
                   {d.label}

@@ -3,13 +3,9 @@ import { Card, PageHeader, Badge } from '@/components/ui/Card';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { Select } from '@/components/ui/Fields';
 import { formatDate, formatVnd } from '@/lib/format';
+import { errorMessage } from '@/lib/api/errors';
+import { useInvoices } from './api';
 import type { Invoice, InvoiceStatus } from '@/lib/api/types';
-
-const MOCK_INVOICES: Invoice[] = [
-  { id: 'inv-1', invoiceNumber: 'HD-2026-0042', totalAmount: 2_100_000, paidAmount: 0,         remainingAmount: 2_100_000, status: 'UNPAID',         issueDate: '2026-11-10', orderNumber: 'DH-2026-0042', salesOrderId: 'o1' },
-  { id: 'inv-2', invoiceNumber: 'HD-2026-0038', totalAmount: 850_000,   paidAmount: 850_000,   remainingAmount: 0,         status: 'PAID',           issueDate: '2026-11-05', orderNumber: 'DH-2026-0038', salesOrderId: 'o3' },
-  { id: 'inv-3', invoiceNumber: 'HD-2026-0031', totalAmount: 1_250_000, paidAmount: 500_000,   remainingAmount: 750_000,   status: 'PARTIALLY_PAID', issueDate: '2026-10-28', orderNumber: 'DH-2026-0031', salesOrderId: 'o4' },
-];
 
 const STATUS_LABEL: Record<InvoiceStatus, string> = {
   UNPAID:         'Chưa thanh toán',
@@ -23,11 +19,13 @@ const STATUS_TONE: Record<InvoiceStatus, 'danger' | 'warning' | 'success' | 'neu
   PAID:           'success',
   CANCELLED:      'neutral',
 };
+const isInvoiceStatus = (value: string): value is InvoiceStatus =>
+  value === 'UNPAID' || value === 'PARTIALLY_PAID' || value === 'PAID' || value === 'CANCELLED';
 
 export default function InvoicesPage() {
-  const [status, setStatus] = useState('');
-
-  const rows = MOCK_INVOICES.filter((inv) => !status || inv.status === status);
+  const [status, setStatus] = useState<InvoiceStatus | ''>('');
+  const invoices = useInvoices(status);
+  const rows = invoices.data?.items ?? [];
 
   const columns: Column<Invoice>[] = [
     {
@@ -67,7 +65,7 @@ export default function InvoicesPage() {
       <Card>
         <div className="flex gap-3 border-b border-line p-4">
           <div className="w-52">
-            <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Lọc trạng thái">
+            <Select value={status} onChange={(e) => setStatus(isInvoiceStatus(e.target.value) ? e.target.value : '')} aria-label="Lọc trạng thái">
               <option value="">Mọi trạng thái</option>
               <option value="UNPAID">Chưa thanh toán</option>
               <option value="PARTIALLY_PAID">Thanh toán một phần</option>
@@ -75,9 +73,11 @@ export default function InvoicesPage() {
             </Select>
           </div>
         </div>
+        {invoices.error && <p role="alert" className="px-4 py-3 text-sm text-danger">{errorMessage(invoices.error)}</p>}
         <DataTable
           columns={columns}
           rows={rows}
+          loading={invoices.isLoading}
           rowKey={(inv) => inv.id}
           emptyTitle="Không có hóa đơn"
           emptyDescription="Hóa đơn sẽ được tạo khi đơn hàng được phê duyệt."
