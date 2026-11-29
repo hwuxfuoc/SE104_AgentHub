@@ -1,24 +1,20 @@
+import { useQuery } from '@tanstack/react-query';
+import { useAuth } from '@/auth/AuthContext';
 import { Card, CardHeader, PageHeader, Badge } from '@/components/ui/Card';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { formatDate, formatVnd } from '@/lib/format';
+import { api, getPaged } from '@/lib/api/client';
+import { errorMessage } from '@/lib/api/errors';
 import type { DebtLedgerEntry, LedgerType } from '@/lib/api/types';
 
-/** Mock debt — P1 dev thay bằng GET /dealers/me/debt khi có API (P5 backend). */
-const MOCK_SUMMARY = {
-  currentDebt:    4_200_000,
-  maxDebtAllowed: 10_000_000,
-  remainingCredit: 5_800_000,
-  isDebtExceeded: false,
-  lastPaymentDate:   '2026-11-01',
-  lastPaymentAmount: 500_000,
-};
-
-const MOCK_LEDGER: DebtLedgerEntry[] = [
-  { id: 'l1', transactionType: 'INVOICE', referenceCode: 'HD-2026-0042', debitAmount: 2_100_000, creditAmount: 0,       previousBalance: 2_600_000, currentBalance: 4_700_000, createdAt: '2026-11-10' },
-  { id: 'l2', transactionType: 'PAYMENT', referenceCode: 'PT-2026-0021', debitAmount: 0,         creditAmount: 500_000, previousBalance: 3_100_000, currentBalance: 2_600_000, createdAt: '2026-11-01' },
-  { id: 'l3', transactionType: 'INVOICE', referenceCode: 'HD-2026-0038', debitAmount: 850_000,   creditAmount: 0,       previousBalance: 2_250_000, currentBalance: 3_100_000, createdAt: '2026-11-05' },
-  { id: 'l4', transactionType: 'PAYMENT', referenceCode: 'PT-2026-0019', debitAmount: 0,         creditAmount: 1_000_000, previousBalance: 3_250_000, currentBalance: 2_250_000, createdAt: '2026-10-25' },
-];
+interface DebtSummary {
+  currentDebt: number;
+  maxDebtAllowed: number;
+  remainingCredit: number;
+  isDebtExceeded: boolean;
+  lastPaymentDate?: string | null;
+  lastPaymentAmount?: number | null;
+}
 
 const TYPE_LABEL: Record<LedgerType, string> = {
   INVOICE:    'Hóa đơn',
@@ -43,24 +39,40 @@ const columns: Column<DebtLedgerEntry>[] = [
 ];
 
 export default function DebtPage() {
-  const debtRatio = MOCK_SUMMARY.currentDebt / MOCK_SUMMARY.maxDebtAllowed;
+  const { user } = useAuth();
+  const dealerId = user?.dealerId;
+  const summary = useQuery({
+    queryKey: ['dealer-debt', dealerId],
+    enabled: !!dealerId,
+    queryFn: async () => (await api.get<DebtSummary>(`/dealers/${dealerId}/debt`)).data,
+  });
+  const ledger = useQuery({
+    queryKey: ['dealer-debt-ledger', dealerId],
+    enabled: !!dealerId,
+    queryFn: () => getPaged<DebtLedgerEntry>(`/dealers/${dealerId}/debt-ledger`, { page: 1, limit: 100 }),
+  });
+  const data = summary.data;
+  const debtRatio = data && data.maxDebtAllowed > 0 ? data.currentDebt / data.maxDebtAllowed : 0;
+  const error = summary.error ?? ledger.error;
 
   return (
     <>
       <PageHeader title="Công nợ" description="Tổng quan công nợ và lịch sử phát sinh (BM5)." />
+      {error && <p role="alert" className="mb-4 rounded-xl bg-danger-soft px-4 py-3 text-sm text-danger">{errorMessage(error)}</p>}
+      {!dealerId && <p role="alert" className="mb-4 text-sm text-danger">Tài khoản chưa được liên kết với hồ sơ đại lý.</p>}
 
       <div className="mb-5 grid gap-4 sm:grid-cols-3">
         <Card className="p-5">
           <p className="text-xs text-muted">Nợ hiện tại</p>
-          <p className="mt-1 text-2xl font-bold tabular text-danger">{formatVnd(MOCK_SUMMARY.currentDebt)}</p>
+          <p className="mt-1 text-2xl font-bold tabular text-danger">{data ? formatVnd(data.currentDebt) : '—'}</p>
         </Card>
         <Card className="p-5">
           <p className="text-xs text-muted">Hạn mức còn lại</p>
-          <p className="mt-1 text-2xl font-bold tabular text-success">{formatVnd(MOCK_SUMMARY.remainingCredit)}</p>
+          <p className="mt-1 text-2xl font-bold tabular text-success">{data ? formatVnd(data.remainingCredit) : '—'}</p>
         </Card>
         <Card className="p-5">
           <p className="text-xs text-muted">Hạn mức tối đa</p>
-          <p className="mt-1 text-2xl font-bold tabular">{formatVnd(MOCK_SUMMARY.maxDebtAllowed)}</p>
+          <p className="mt-1 text-2xl font-bold tabular">{data ? formatVnd(data.maxDebtAllowed) : '—'}</p>
           <p className="mt-0.5 text-xs text-muted">theo QĐ3</p>
         </Card>
       </div>
@@ -68,7 +80,7 @@ export default function DebtPage() {
       <Card className="mb-5 p-5">
         <div className="mb-2 flex items-center justify-between text-sm">
           <span className="text-muted">Mức sử dụng hạn mức</span>
-          <span className="font-medium">{Math.round(debtRatio * 100)}%</span>
+          <span className="font-medium">{data ? `${Math.round(debtRatio * 100)}%` : '—'}</span>
         </div>
         <div className="h-2.5 overflow-hidden rounded-full bg-surface-2">
           <div
@@ -76,9 +88,9 @@ export default function DebtPage() {
             style={{ width: `${Math.min(100, debtRatio * 100)}%` }}
           />
         </div>
-        {MOCK_SUMMARY.lastPaymentDate && (
+        {data?.lastPaymentDate && (
           <p className="mt-3 text-xs text-muted">
-            Lần thanh toán gần nhất: <span className="font-medium text-ink">{formatVnd(MOCK_SUMMARY.lastPaymentAmount ?? 0)}</span> ngày {formatDate(MOCK_SUMMARY.lastPaymentDate)}
+            Lần thanh toán gần nhất: <span className="font-medium text-ink">{formatVnd(data.lastPaymentAmount ?? 0)}</span> ngày {formatDate(data.lastPaymentDate)}
           </p>
         )}
       </Card>
@@ -87,7 +99,8 @@ export default function DebtPage() {
         <CardHeader title="Lịch sử phát sinh công nợ" description="Các giao dịch làm thay đổi số dư công nợ." />
         <DataTable
           columns={columns}
-          rows={MOCK_LEDGER}
+          rows={ledger.data?.items ?? []}
+          loading={summary.isLoading || ledger.isLoading}
           rowKey={(l) => l.id}
           emptyTitle="Chưa có phát sinh"
         />

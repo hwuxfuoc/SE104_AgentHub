@@ -68,6 +68,13 @@ export interface DealerProfile {
   currentDebt: number;
 }
 
+export interface Warehouse {
+  id: string;
+  code: string;
+  name: string;
+  address?: string | null;
+}
+
 /** Catalog */
 export interface Category {
   id: string;
@@ -80,7 +87,7 @@ export interface Product {
   code: string;
   name: string;
   categoryId: string;
-  category: Category;
+  category?: Category;
 }
 
 export interface UnitOfMeasure {
@@ -92,17 +99,20 @@ export interface UnitOfMeasure {
 export interface Sku {
   id: string;
   code: string;
-  productId: string;
-  product: Product;
+  productId?: string;
+  product?: Product;
   unit: string;
   currentPrice?: number;
   importPrice?: number;
+  exportPrice?: number;
+  productName?: string;
+  category?: string;
 }
 
 export interface Pricing {
   id: string;
   skuId: string;
-  importPrice: number;
+  importPrice?: number;
   exportPrice: number;
   effectiveFrom: string;
   effectiveTo?: string | null;
@@ -126,8 +136,9 @@ export type OrderStatus = 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'PROCESSIN
 export interface OrderItem {
   id: string;
   skuId: string;
-  skuCode: string;
-  productName: string;
+  skuCode?: string;
+  productName?: string;
+  sku?: Pick<Sku, 'code' | 'unit'> & { product?: Pick<Product, 'name'> };
   unit: string;
   quantity: number;
   unitPrice: number;
@@ -142,6 +153,7 @@ export interface SalesOrder {
   notes?: string | null;
   createdAt: string;
   approvedAt?: string | null;
+  warehouseId?: string;
   items: OrderItem[];
 }
 
@@ -186,15 +198,16 @@ export interface DebtSummary {
 }
 
 /** Returns */
-export type ReturnStatus = 'REQUESTED' | 'APPROVED' | 'REJECTED' | 'COMPLETED';
+export type ReturnStatus = 'REQUESTED' | 'APPROVED' | 'REJECTED' | 'COMPLETED' | 'RECEIVED';
 
 export interface ReturnRequest {
   id: string;
   returnNumber: string;
   salesOrderId: string;
-  orderNumber: string;
+  orderNumber?: string;
   status: ReturnStatus;
   reason: string;
   debtCreditAmount: number;
   createdAt: string;
+  salesOrder?: { orderNumber: string } | null;
 }

@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
-  BarChart3, ClipboardList, LayoutDashboard, LogOut, Menu, Moon, PackageSearch, RotateCcw, ShoppingCart, Sun, User, Wallet, X,
+  BarChart3, ClipboardList, FlaskConical, LayoutDashboard, LogOut, Menu, Moon, PackageSearch, RotateCcw, ShoppingCart, Sun, User, Wallet, X,
 } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
+import { API_MODE } from '@/lib/api/client';
 import { useTheme } from '@/lib/use-theme';
 import { initials } from '@/lib/format';
 import { cn } from '@/lib/cn';
@@ -89,6 +90,13 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           <p className="text-[11px] text-sidebar-ink">Mã: {user.dealer.code}</p>
         </div>
       )}
+      <div className="m-3 rounded-xl bg-white/5 p-3 text-[11px] leading-relaxed text-sidebar-ink">
+        <p className="mb-1 flex items-center gap-1.5 font-semibold text-white">
+          <FlaskConical className="size-3.5" />
+          Chế độ dữ liệu: {API_MODE === 'real' ? 'Backend thật' : 'Mock'}
+        </p>
+        {API_MODE === 'real' ? 'Các yêu cầu được gửi tới backend.' : 'Dữ liệu giả lập trong trình duyệt.'}
+      </div>
     </div>
   );
 }

@@ -3,32 +3,18 @@ import { Search, Tag } from 'lucide-react';
 import { Card, PageHeader, Badge } from '@/components/ui/Card';
 import { Input, Select } from '@/components/ui/Fields';
 import { formatVnd, formatDate } from '@/lib/format';
-
-/** Mock catalog data — P1 dev thay bằng API call khi backend ready. */
-const MOCK_CATEGORIES = [
-  { id: 'cat-1', name: 'Thực phẩm' },
-  { id: 'cat-2', name: 'Đồ uống' },
-  { id: 'cat-3', name: 'Gia dụng' },
-];
-
-const MOCK_SKUS = [
-  { id: 'sku-1', code: 'SP-001', productName: 'Gạo tám thơm',    category: 'Thực phẩm', unit: 'Kg',    exportPrice: 32_000,  importPrice: 31_373, promotionDiscount: 0 },
-  { id: 'sku-2', code: 'SP-002', productName: 'Gạo tám thơm',    category: 'Thực phẩm', unit: 'Thùng', exportPrice: 320_000, importPrice: 313_726, promotionDiscount: 5 },
-  { id: 'sku-3', code: 'SP-003', productName: 'Nước mắm Phú Quốc', category: 'Thực phẩm', unit: 'Chai', exportPrice: 51_000,  importPrice: 50_000, promotionDiscount: 0 },
-  { id: 'sku-4', code: 'SP-004', productName: 'Dầu ăn Tường An', category: 'Thực phẩm', unit: 'Lít',   exportPrice: 56_100,  importPrice: 55_000, promotionDiscount: 0 },
-  { id: 'sku-5', code: 'SP-005', productName: 'Nước ngọt Pepsi',  category: 'Đồ uống',   unit: 'Thùng', exportPrice: 285_000, importPrice: 279_412, promotionDiscount: 10 },
-];
-
-const MOCK_PROMOTIONS = [
-  { id: 'promo-1', skuId: 'sku-2', name: 'KM tháng 11 - Gạo thùng', discountPercent: 5,  minimumQuantity: 10, effectiveTo: '2026-11-30' },
-  { id: 'promo-2', skuId: 'sku-5', name: 'KM Pepsi mùa lễ',          discountPercent: 10, minimumQuantity: 5,  effectiveTo: '2026-12-31' },
-];
+import { errorMessage } from '@/lib/api/errors';
+import { useCatalog } from './api';
 
 export default function CatalogPage() {
   const [search,   setSearch]   = useState('');
   const [category, setCategory] = useState('');
+  const catalog = useCatalog();
+  const skus = catalog.data?.items ?? [];
+  const promotions = catalog.data?.promotions ?? [];
+  const categories = [...new Set(skus.map((sku) => sku.category).filter(Boolean))];
 
-  const filtered = MOCK_SKUS.filter((s) => {
+  const filtered = skus.filter((s) => {
     const q = search.toLowerCase();
     const matchSearch = !q || s.productName.toLowerCase().includes(q) || s.code.toLowerCase().includes(q);
     const matchCat    = !category || s.category === category;
@@ -46,7 +32,7 @@ export default function CatalogPage() {
         <div className="w-48">
           <Select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Lọc danh mục">
             <option value="">Mọi danh mục</option>
-            {MOCK_CATEGORIES.map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}
+            {categories.map((name) => <option key={name} value={name}>{name}</option>)}
           </Select>
         </div>
       </div>
@@ -66,7 +52,7 @@ export default function CatalogPage() {
             </thead>
             <tbody>
               {filtered.map((s) => {
-                const promo = MOCK_PROMOTIONS.find((p) => p.skuId === s.id);
+                const promo = promotions.find((p) => p.skuId === s.id);
                 return (
                   <tr key={s.id} className="border-b border-line last:border-0 hover:bg-surface-2 transition-colors">
                     <td className="px-4 py-3"><span className="font-mono text-xs text-muted">{s.code}</span></td>
@@ -89,18 +75,20 @@ export default function CatalogPage() {
               })}
             </tbody>
           </table>
+          {catalog.isLoading && <p className="py-8 text-center text-sm text-muted">Đang tải danh mục…</p>}
+          {catalog.error && <p role="alert" className="px-4 py-3 text-sm text-danger">{errorMessage(catalog.error)}</p>}
           {filtered.length === 0 && (
             <p className="py-10 text-center text-sm text-muted">Không tìm thấy sản phẩm phù hợp.</p>
           )}
         </div>
       </Card>
 
-      {MOCK_PROMOTIONS.length > 0 && (
+      {promotions.length > 0 && (
         <div className="mt-5">
           <h2 className="mb-3 text-sm font-semibold text-muted">Khuyến mãi đang áp dụng</h2>
           <div className="grid gap-3 sm:grid-cols-2">
-            {MOCK_PROMOTIONS.map((p) => {
-              const sku = MOCK_SKUS.find((s) => s.id === p.skuId);
+            {promotions.map((p) => {
+              const sku = skus.find((s) => s.id === p.skuId);
               return (
                 <Card key={p.id} className="flex items-center gap-4 p-4">
                   <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-warning-soft text-warning">

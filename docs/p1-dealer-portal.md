@@ -55,13 +55,13 @@ npm ci
 # Chế độ mock — không cần backend (mặc định):
 npm run dev
 
-# Chế độ thật — cần backend chạy trên cổng 4000:
-VITE_API_MODE=real npm run dev
+# Chế độ thật — cần backend và database đã migrate/seed:
+npm run dev:real
 ```
 
-Mặc định là mock. Logic trong `src/lib/api/client.ts`: chỉ gọi backend thật khi `VITE_API_MODE=real`; nếu biến không được đặt, ứng dụng chạy hoàn toàn offline qua mock server.
+Mặc định là mock để phát triển offline. `npm run dev:real` gọi backend tại `http://localhost:4000/api/v1`; có thể đổi URL bằng biến `VITE_API_BASE_URL` (nhập origin hoặc URL có sẵn `/api/v1`). Có thể sao chép `.env.example` thành `.env` để cấu hình local.
 
-App chạy trên cổng **5174** (admin-web dùng 5173).
+App chạy cố định trên cổng **5174** (admin-web dùng 5173). Nếu cổng 5174 đang được process khác sử dụng, dừng process đó trước khi khởi động để tránh mở nhầm phiên mock cũ.
 
 ## Màn hình và trạng thái tích hợp
 
@@ -78,7 +78,7 @@ App chạy trên cổng **5174** (admin-web dùng 5173).
 | Công nợ | `/debt` | BM5, QĐ3 | P5 debt, debt-ledger |
 | Yêu cầu trả hàng | `/returns` | — | P4 returns |
 
-Toàn bộ màn hình hiện chạy mock. Khi backend sẵn sàng, thay `VITE_API_MODE=real` và nối từng endpoint thật theo bảng trên.
+Khi chạy `dev:real`, các màn hình đăng nhập, dashboard, hồ sơ, danh mục, đơn hàng, hóa đơn, công nợ và trả hàng dùng API backend. Chế độ mặc định vẫn sử dụng mock server.
 
 ## Tài khoản mẫu (mock server)
 
@@ -99,17 +99,16 @@ Toàn bộ màn hình hiện chạy mock. Khi backend sẵn sàng, thay `VITE_AP
 ### Với P3 (Commercial Backend)
 
 - **Hồ sơ — `/profile`**: `GET /api/v1/dealers/:id` trả về thông tin loại đại lý, quận, hạn mức nợ.
-- **Danh mục — `/catalog`**: `GET /api/v1/skus` kèm giá xuất từ pricing và khuyến mãi từ `GET /api/v1/promotions`.
+- **Danh mục — `/catalog`**: kết hợp `GET /api/v1/skus`, `/products`, `/categories`, `/pricing` và `/promotions` để hiển thị giá xuất, đơn vị và khuyến mãi.
 
 ### Với P4 (Order & Fulfillment)
 
-- **Đặt hàng — `/orders/new`**: `POST /api/v1/sales-orders` với `lines: [{ skuId, quantity }]` và `notes`. Backend trả `RULE_VIOLATION_QD3` khi vượt hạn mức nợ — hiển thị lỗi thân thiện trên form.
+- **Đặt hàng — `/orders/new`**: lấy SKU và kho qua `GET /api/v1/skus` và `/warehouses`; tạo đơn bằng `POST /api/v1/sales-orders` với `{ dealerId, warehouseId, items: [{ skuId, quantity }], notes }`. Backend tính giá theo bảng giá hiện hành và trả lỗi nghiệp vụ nếu đơn không hợp lệ.
 - **Danh sách đơn — `/orders`**: `GET /api/v1/sales-orders` lọc theo `status`; backend tự thu hẹp theo dealer từ token.
-- **Trả hàng — `/returns`**: `POST /api/v1/returns` với `salesOrderId` và `reason`.
+- **Trả hàng — `/returns`**: chọn đơn đã giao, khai báo mặt hàng và số lượng trả, sau đó gửi `salesOrderId`, `reason` và `items: [{ orderItemId, quantity }]`.
 
 ## Phần tiếp theo
 
-- Nối client với API thật của P3, P4, P5 (thay mock handler từng endpoint theo bảng trên).
-- Thêm useQuery/useMutation vào từng trang, xóa dữ liệu MOCK_ tĩnh.
+- Bổ sung kiểm thử UI cho luồng đặt đơn/trả hàng và các lỗi nghiệp vụ từ API.
 - Kiểm tra responsive trên màn hình điện thoại (< 640px) cho bảng và form đặt hàng.
 - Viết test component cho form tạo đơn và các trạng thái lỗi nghiệp vụ (vượt nợ, hết hàng).

@@ -1,7 +1,5 @@
-import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
-
-const prisma = new PrismaClient();
+import prisma from '../config/prisma.js';
 
 async function main() {
   console.log('🌱 Starting Database Seeding for SE104_AgentHub...');

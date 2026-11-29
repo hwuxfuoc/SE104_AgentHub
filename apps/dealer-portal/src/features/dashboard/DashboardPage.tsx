@@ -1,17 +1,14 @@
 import { AlertTriangle, ClipboardList, Package, ShoppingCart, Wallet } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/auth/AuthContext';
 import { Card, PageHeader, Badge } from '@/components/ui/Card';
 import { formatVnd, formatDate } from '@/lib/format';
 import { cn } from '@/lib/cn';
-
-/** Dữ liệu tóm tắt — logic tải thực tế do P1 dev implement khi có API. */
-const MOCK_SUMMARY = {
-  currentDebt:    4_200_000,
-  maxDebt:        10_000_000,
-  pendingOrders:  2,
-  unpaidInvoices: 1,
-  lastOrderDate:  '2026-11-10T08:00:00.000Z',
-};
+import { api } from '@/lib/api/client';
+import { errorMessage } from '@/lib/api/errors';
+import type { SalesOrder } from '@/lib/api/types';
+import { useInvoices } from '@/features/invoices/api';
+import { useSalesOrders } from '@/features/orders/api';
 
 interface StatCardProps {
   icon: typeof Wallet;
@@ -44,8 +41,24 @@ function StatCard({ icon: Icon, label, value, tone = 'neutral', sub }: StatCardP
 
 export default function DashboardPage() {
   const { user } = useAuth();
-  const debtRatio = MOCK_SUMMARY.currentDebt / MOCK_SUMMARY.maxDebt;
+  const debt = useQuery({
+    queryKey: ['dealer-debt', user?.dealerId],
+    enabled: !!user?.dealerId,
+    queryFn: async () => (await api.get<{ currentDebt: number; maxDebtAllowed: number }>(`/dealers/${user!.dealerId}/debt`)).data,
+  });
+  const orders = useSalesOrders();
+  const invoices = useInvoices('');
+  const orderRows: SalesOrder[] = orders.data?.items ?? [];
+  const invoiceRows = invoices.data?.items ?? [];
+  const currentDebt = debt.data?.currentDebt ?? 0;
+  const maxDebt = debt.data?.maxDebtAllowed ?? 0;
+  const pendingOrders = orderRows.filter((order) => ['PENDING_APPROVAL', 'APPROVED', 'PROCESSING', 'SHIPPED'].includes(order.status)).length;
+  const unpaidInvoices = invoiceRows.filter((invoice) => invoice.remainingAmount > 0 && invoice.status !== 'CANCELLED').length;
+  const recentOrders = orderRows.slice(0, 3);
+  const recentUnpaidInvoices = invoiceRows.filter((invoice) => invoice.remainingAmount > 0 && invoice.status !== 'CANCELLED').slice(0, 3);
+  const debtRatio = maxDebt > 0 ? currentDebt / maxDebt : 0;
   const debtTone = debtRatio >= 0.9 ? 'danger' : debtRatio >= 0.7 ? 'warning' : 'brand';
+  const error = debt.error ?? orders.error ?? invoices.error;
 
   return (
     <>
@@ -54,31 +67,32 @@ export default function DashboardPage() {
         description="Tổng quan hoạt động của đại lý."
       />
 
+      {error && <p role="alert" className="mb-4 rounded-xl bg-danger-soft px-4 py-3 text-sm text-danger">{errorMessage(error)}</p>}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           icon={Wallet}
           label="Tiền đang nợ"
-          value={formatVnd(MOCK_SUMMARY.currentDebt)}
+          value={debt.data ? formatVnd(currentDebt) : '—'}
           tone={debtTone}
-          sub={`Hạn mức: ${formatVnd(MOCK_SUMMARY.maxDebt)}`}
+          sub={`Hạn mức: ${debt.data ? formatVnd(maxDebt) : '—'}`}
         />
         <StatCard
           icon={ShoppingCart}
           label="Đơn đang xử lý"
-          value={String(MOCK_SUMMARY.pendingOrders)}
-          tone={MOCK_SUMMARY.pendingOrders > 0 ? 'warning' : 'neutral'}
+          value={orders.data ? String(pendingOrders) : '—'}
+          tone={pendingOrders > 0 ? 'warning' : 'neutral'}
           sub="Chờ duyệt hoặc đang giao"
         />
         <StatCard
           icon={ClipboardList}
           label="Hóa đơn chưa thanh toán"
-          value={String(MOCK_SUMMARY.unpaidInvoices)}
-          tone={MOCK_SUMMARY.unpaidInvoices > 0 ? 'danger' : 'neutral'}
+          value={invoices.data ? String(unpaidInvoices) : '—'}
+          tone={unpaidInvoices > 0 ? 'danger' : 'neutral'}
         />
         <StatCard
           icon={Package}
           label="Đơn hàng gần nhất"
-          value={MOCK_SUMMARY.lastOrderDate ? formatDate(MOCK_SUMMARY.lastOrderDate) : '—'}
+          value={recentOrders[0] ? formatDate(recentOrders[0].createdAt) : '—'}
           tone="neutral"
         />
       </div>
@@ -94,7 +108,7 @@ export default function DashboardPage() {
               {debtRatio >= 0.9 ? 'Sắp đạt hạn mức nợ' : 'Công nợ ở mức cao'}
             </p>
             <p className="mt-0.5 text-xs opacity-90">
-              Hiện tại {formatVnd(MOCK_SUMMARY.currentDebt)} / {formatVnd(MOCK_SUMMARY.maxDebt)}&nbsp;
+              Hiện tại {formatVnd(currentDebt)} / {formatVnd(maxDebt)}&nbsp;
               ({Math.round(debtRatio * 100)}%). Vui lòng liên hệ kế toán để thanh toán trước khi đặt thêm đơn hàng.
             </p>
           </div>
@@ -107,22 +121,19 @@ export default function DashboardPage() {
             <h2 className="text-[15px] font-semibold">Đơn hàng gần đây</h2>
           </div>
           <div className="divide-y divide-line">
-            {[
-              { no: 'DH-2026-0042', date: '2026-11-10', status: 'SHIPPED',   total: 2_100_000 },
-              { no: 'DH-2026-0038', date: '2026-11-05', status: 'COMPLETED', total: 850_000 },
-              { no: 'DH-2026-0031', date: '2026-10-28', status: 'COMPLETED', total: 1_250_000 },
-            ].map((o) => (
-              <div key={o.no} className="flex items-center justify-between px-5 py-3.5">
+            {recentOrders.map((o) => (
+              <div key={o.id} className="flex items-center justify-between px-5 py-3.5">
                 <div>
-                  <p className="font-mono text-xs font-medium">{o.no}</p>
-                  <p className="mt-0.5 text-xs text-muted">{formatDate(o.date)}</p>
+                  <p className="font-mono text-xs font-medium">{o.orderNumber}</p>
+                  <p className="mt-0.5 text-xs text-muted">{formatDate(o.createdAt)}</p>
                 </div>
                 <div className="flex items-center gap-3">
-                  <span className="text-sm font-medium tabular">{formatVnd(o.total)}</span>
-                  <OrderStatusBadge status={o.status as 'SHIPPED' | 'COMPLETED'} />
+                  <span className="text-sm font-medium tabular">{formatVnd(o.totalAmount)}</span>
+                  <OrderStatusBadge status={o.status} />
                 </div>
               </div>
             ))}
+            {!orders.isLoading && recentOrders.length === 0 && <p className="px-5 py-6 text-center text-sm text-muted">Chưa có đơn hàng.</p>}
           </div>
         </Card>
 
@@ -131,21 +142,19 @@ export default function DashboardPage() {
             <h2 className="text-[15px] font-semibold">Hóa đơn chưa thanh toán</h2>
           </div>
           <div className="divide-y divide-line">
-            {[
-              { no: 'HD-2026-0042', date: '2026-11-10', remaining: 2_100_000, status: 'UNPAID' as const },
-            ].map((inv) => (
-              <div key={inv.no} className="flex items-center justify-between px-5 py-3.5">
+            {recentUnpaidInvoices.map((inv) => (
+              <div key={inv.id} className="flex items-center justify-between px-5 py-3.5">
                 <div>
-                  <p className="font-mono text-xs font-medium">{inv.no}</p>
-                  <p className="mt-0.5 text-xs text-muted">{formatDate(inv.date)}</p>
+                  <p className="font-mono text-xs font-medium">{inv.invoiceNumber}</p>
+                  <p className="mt-0.5 text-xs text-muted">{formatDate(inv.issueDate)}</p>
                 </div>
                 <div className="flex items-center gap-3">
-                  <span className="text-sm font-semibold tabular text-danger">{formatVnd(inv.remaining)}</span>
+                  <span className="text-sm font-semibold tabular text-danger">{formatVnd(inv.remainingAmount)}</span>
                   <Badge tone="danger">Chưa TT</Badge>
                 </div>
               </div>
             ))}
-            {MOCK_SUMMARY.unpaidInvoices === 0 && (
+            {invoices.data && unpaidInvoices === 0 && (
               <p className="px-5 py-6 text-center text-sm text-muted">Không có hóa đơn chưa thanh toán.</p>
             )}
           </div>
