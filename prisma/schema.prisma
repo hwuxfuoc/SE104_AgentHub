@@ -20,8 +20,15 @@ model User {
 
   approvedOrders    SalesOrder[]          @relation("ApprovedByUser")
   collectedPayments Payment[]             @relation("CollectedByUser")
-  ruleHistories     BusinessRuleHistory[]
-  auditLogs         AuditLog[]
+  lastUpdatedRules  BusinessRule[]        @relation("BusinessRuleLastUpdatedBy")
+  lastUpdatedDealers Dealer[]             @relation("DealerLastUpdatedBy")
+  lastUpdatedInvoices Invoice[]           @relation("InvoiceLastUpdatedBy")
+  lastUpdatedPayments Payment[]           @relation("PaymentLastUpdatedBy")
+  lastUpdatedOrders SalesOrder[]          @relation("SalesOrderLastUpdatedBy")
+  lastUpdatedWarehouses Warehouse[]       @relation("WarehouseLastUpdatedBy")
+  lastUpdatedReceipts PurchaseReceipt[]   @relation("PurchaseReceiptLastUpdatedBy")
+  lastUpdatedShipments Shipment[]         @relation("ShipmentLastUpdatedBy")
+  lastUpdatedReturns SalesReturn[]        @relation("SalesReturnLastUpdatedBy")
   createdOrders     SalesOrder[]          @relation("OrderCreatedBy")
   purchaseReceipts  PurchaseReceipt[]     @relation("ReceiptCreatedBy")
 }
@@ -63,6 +70,12 @@ model Dealer {
   currentDebt  Int        @default(0) // Số tiền đang nợ tính bằng VND (nguyên tử)
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
+  lastUpdatedById   String?
+  lastUpdatedBy     User?      @relation("DealerLastUpdatedBy", fields: [lastUpdatedById], references: [id], onDelete: SetNull)
+  lastUpdatedByRole String?
+  lastUpdateAction  String?
+  lastUpdateDetails String?
+  lastUpdatedAt     DateTime?
 
   users             User[]
   salesOrders       SalesOrder[]
@@ -179,6 +192,12 @@ model SalesOrder {
   warehouse    Warehouse? @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
+  lastUpdatedById   String?
+  lastUpdatedBy     User?      @relation("SalesOrderLastUpdatedBy", fields: [lastUpdatedById], references: [id], onDelete: SetNull)
+  lastUpdatedByRole String?
+  lastUpdateAction  String?
+  lastUpdateDetails String?
+  lastUpdatedAt     DateTime?
 
   items        OrderItem[]
   invoices     Invoice[]
@@ -218,6 +237,12 @@ model Warehouse {
   reservations StockReservation[]
   createdAt    DateTime            @default(now())
   updatedAt    DateTime            @updatedAt
+  lastUpdatedById   String?
+  lastUpdatedBy     User?      @relation("WarehouseLastUpdatedBy", fields: [lastUpdatedById], references: [id], onDelete: SetNull)
+  lastUpdatedByRole String?
+  lastUpdateAction  String?
+  lastUpdateDetails String?
+  lastUpdatedAt     DateTime?
 }
 
 model Inventory {
@@ -262,6 +287,12 @@ model PurchaseReceipt {
   createdBy     User?                 @relation("ReceiptCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   lines         PurchaseReceiptLine[]
   createdAt     DateTime              @default(now())
+  lastUpdatedById   String?
+  lastUpdatedBy     User?      @relation("PurchaseReceiptLastUpdatedBy", fields: [lastUpdatedById], references: [id], onDelete: SetNull)
+  lastUpdatedByRole String?
+  lastUpdateAction  String?
+  lastUpdateDetails String?
+  lastUpdatedAt     DateTime?
 }
 
 model PurchaseReceiptLine {
@@ -307,6 +338,12 @@ model Shipment {
   notes          String?
   createdAt      DateTime   @default(now())
   updatedAt      DateTime   @updatedAt
+  lastUpdatedById   String?
+  lastUpdatedBy     User?      @relation("ShipmentLastUpdatedBy", fields: [lastUpdatedById], references: [id], onDelete: SetNull)
+  lastUpdatedByRole String?
+  lastUpdateAction  String?
+  lastUpdateDetails String?
+  lastUpdatedAt     DateTime?
 }
 
 model SalesReturn {
@@ -322,6 +359,12 @@ model SalesReturn {
   items            SalesReturnItem[]
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
+  lastUpdatedById   String?
+  lastUpdatedBy     User?      @relation("SalesReturnLastUpdatedBy", fields: [lastUpdatedById], references: [id], onDelete: SetNull)
+  lastUpdatedByRole String?
+  lastUpdateAction  String?
+  lastUpdateDetails String?
+  lastUpdatedAt     DateTime?
 
   @@index([salesOrderId, status])
   @@map("Return")
@@ -358,6 +401,12 @@ model Invoice {
   notes           String?
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
+  lastUpdatedById   String?
+  lastUpdatedBy     User?      @relation("InvoiceLastUpdatedBy", fields: [lastUpdatedById], references: [id], onDelete: SetNull)
+  lastUpdatedByRole String?
+  lastUpdateAction  String?
+  lastUpdateDetails String?
+  lastUpdatedAt     DateTime?
 
   allocations PaymentInvoiceAllocation[]
 
@@ -377,6 +426,12 @@ model Payment {
   collector     User?    @relation("CollectedByUser", fields: [collectorId], references: [id])
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
+  lastUpdatedById   String?
+  lastUpdatedBy     User?      @relation("PaymentLastUpdatedBy", fields: [lastUpdatedById], references: [id], onDelete: SetNull)
+  lastUpdatedByRole String?
+  lastUpdateAction  String?
+  lastUpdateDetails String?
+  lastUpdatedAt     DateTime?
 
   allocations PaymentInvoiceAllocation[]
 }
@@ -408,39 +463,19 @@ model DebtLedger {
 }
 
 model BusinessRule {
-  id          String                @id @default(cuid())
-  code        String                @unique // QD1, QD2, QD3, QD5, QD7
-  name        String
-  value       String // JSON formatted configuration
-  description String?
-  isActive    Boolean               @default(true)
-  createdAt   DateTime              @default(now())
-  updatedAt   DateTime              @updatedAt
-  histories   BusinessRuleHistory[]
-}
-
-model BusinessRuleHistory {
-  id           String       @id @default(cuid())
-  ruleId       String
-  rule         BusinessRule @relation(fields: [ruleId], references: [id])
-  changedById  String
-  changedBy    User         @relation(fields: [changedById], references: [id])
-  oldValue     String
-  newValue     String
-  changeReason String?
-  changedAt    DateTime     @default(now())
-}
-
-model AuditLog {
-  id        String   @id @default(cuid())
-  userId    String?
-  user      User?    @relation(fields: [userId], references: [id])
-  userRole  String?
-  action    String // CREATE_PAYMENT, ISSUE_INVOICE, APPROVE_ORDER, UPDATE_RULE...
-  entity    String // PAYMENT, INVOICE, DEALER, RULE...
-  entityId  String?
-  details   String? // JSON formatted details of change
-  ipAddress String?
-  userAgent String?
-  createdAt DateTime @default(now())
+  id                String    @id @default(cuid())
+  code              String    @unique // QD1, QD2, QD3, QD5, QD7
+  name              String
+  value             String // JSON formatted configuration
+  description       String?
+  isActive          Boolean   @default(true)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  lastUpdatedById   String?
+  lastUpdatedBy     User?     @relation("BusinessRuleLastUpdatedBy", fields: [lastUpdatedById], references: [id], onDelete: SetNull)
+  lastUpdatedByRole String?
+  lastUpdateAction  String?
+  lastUpdateDetails String?
+  lastUpdateReason  String?
+  lastUpdatedAt     DateTime?
 }

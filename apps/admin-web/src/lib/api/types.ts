@@ -219,15 +219,6 @@ export interface DebtReport {
   }>;
 }
 
-export interface RuleHistory {
-  id: string;
-  oldValue: unknown;
-  newValue: unknown;
-  changeReason?: string | null;
-  changedAt: string;
-  changedBy: { id: string; fullName: string; email: string; role: string };
-}
-
 export interface BusinessRule {
   id: string;
   code: 'QD1' | 'QD2' | 'QD3' | 'QD5' | 'QD7' | string;
@@ -236,20 +227,12 @@ export interface BusinessRule {
   value: Record<string, unknown>;
   isActive: boolean;
   updatedAt: string;
-  histories: RuleHistory[];
-}
-
-export interface AuditLog {
-  id: string;
-  userId?: string | null;
-  userRole?: string | null;
-  action: string;
-  entity: string;
-  entityId?: string | null;
-  details?: string | null;
-  ipAddress?: string | null;
-  createdAt: string;
-  user?: { fullName: string; email: string } | null;
+  lastUpdatedAt?: string | null;
+  lastUpdateAction?: string | null;
+  lastUpdateReason?: string | null;
+  lastUpdateDetails?: unknown;
+  lastUpdatedBy?: { id: string; fullName: string; email: string; role: string } | null;
+  lastUpdatedByRole?: string | null;
 }
 
 /* ---------- Các module backend chưa có: contract đề xuất (đang mock) ---------- */

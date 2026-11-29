@@ -108,9 +108,7 @@ Các phép tính tiền phải dùng kiểu số nguyên theo đơn vị đồng
 - `Payment`: đại lý, ngày thu, số tiền, phương thức, người ghi nhận.
 - `DebtLedger`: đại lý, loại phát sinh, số tiền tăng giảm, số dư sau giao dịch.
 - `CreditLimit`: loại đại lý, hạn mức, thời gian hiệu lực.
-- `BusinessRule`: mã quy định, giá trị cấu hình, thời gian hiệu lực.
-- `BusinessRuleHistory`: lịch sử thay đổi quy định.
-- `AuditLog`: người thao tác, hành động, đối tượng, thời điểm và kết quả.
+- `BusinessRule`: mã quy định, giá trị cấu hình, thời gian hiệu lực và metadata của lần cập nhật gần nhất.
 
 ## 7. Phân công chi tiết theo vai trò
 
@@ -194,13 +192,13 @@ Các phép tính tiền phải dùng kiểu số nguyên theo đơn vị đồng
 
 **Công việc:**
 
-- Thiết kế và triển khai Invoice, Payment, DebtLedger, CreditLimit, Reporting và AuditLog.
+- Thiết kế và triển khai Invoice, Payment, DebtLedger, CreditLimit, Reporting và metadata trạng thái hiện hành.
 - Xây dựng phiếu thu BM5, kiểm tra QĐ5 và cập nhật công nợ nguyên tử.
 - Xây dựng báo cáo doanh số BM6.1 và công nợ BM6.2 theo tháng.
 - Cung cấp API tài chính cho P1/P2 và tích hợp với P4.
 - Thiết kế Docker backend, docker-compose cho môi trường local và integration test.
 - Xây dựng test contract giữa frontend và backend, test migration và test dữ liệu báo cáo.
-- Theo dõi lỗi xuyên suốt hệ thống, kiểm tra log, phân quyền và các thao tác cần audit.
+- Theo dõi lỗi xuyên suốt hệ thống, kiểm tra phân quyền và metadata cập nhật hiện hành.
 
 **Bàn giao:** module tài chính, API báo cáo, cấu hình Docker, integration test, test report và checklist release.
 
@@ -236,7 +234,7 @@ API contract phải thống nhất trước khi frontend tích hợp, gồm sche
 - P3 hoàn thành Dealer, DealerTier, District, Product, SKU, Category và API cơ bản.
 - P1 hoàn thành đăng nhập, hồ sơ, catalog và bảng giá.
 - P2 hoàn thành layout nội bộ và BM1, BM4.
-- P5 hoàn thành khung audit log, phân quyền backend và pipeline test.
+- P5 hoàn thành metadata cập nhật hiện hành, phân quyền backend và pipeline test.
 
 **Điều kiện hoàn tất:** tạo đại lý hợp lệ, chặn đại lý vượt giới hạn QĐ1 và tra cứu được từ hai frontend.
 
@@ -324,7 +322,7 @@ API contract phải thống nhất trước khi frontend tích hợp, gồm sche
 - Quyền truy cập đúng theo vai trò Admin, Sales, Warehouse, Accountant và Dealer.
 - Có migration, seed data, API documentation, hướng dẫn chạy local và hướng dẫn triển khai.
 - CI chạy được lint, typecheck cho `.ts` và `.tsx`, unit test, integration test và build frontend/backend.
-- Có log đủ để truy vết người thao tác và lịch sử thay đổi quy định.
+- Có thông tin lần cập nhật gần nhất để xác định người thao tác và thời điểm áp dụng quy định.
 
 ## 12. Rủi ro và biện pháp xử lý
 
@@ -335,7 +333,7 @@ API contract phải thống nhất trước khi frontend tích hợp, gồm sche
 | Cập nhật tồn kho đồng thời                    | Bán vượt tồn hoặc giữ hàng trùng    | Transaction, row lock hoặc cơ chế optimistic locking               |
 | Công nợ không khớp giao dịch                  | Sai báo cáo và thu tiền             | DebtLedger bất biến, transaction nguyên tử và đối soát cuối ngày   |
 | Dữ liệu lịch sử bị ảnh hưởng khi đổi QĐ7      | Sai kết quả báo cáo cũ              | Version hóa cấu hình, lưu giá trị áp dụng trên từng giao dịch      |
-| Phân quyền thiếu ở một endpoint               | Lộ dữ liệu hoặc thao tác trái phép  | Permission matrix, test endpoint theo role và audit log            |
+| Phân quyền thiếu ở một endpoint               | Lộ dữ liệu hoặc thao tác trái phép  | Permission matrix, test endpoint theo role và metadata hiện hành   |
 | Khó tái hiện lỗi tích hợp                     | Tốn thời gian sửa lỗi               | Docker compose, seed data cố định, correlation ID và log tập trung |
 
 ## 13. Cách phối hợp và bàn giao

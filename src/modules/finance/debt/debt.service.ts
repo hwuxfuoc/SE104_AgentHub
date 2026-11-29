@@ -2,7 +2,6 @@ import prisma from '../../../config/prisma.js';
 import { NotFoundError, BusinessRuleViolationError, ValidationError } from '../../../middleware/error.middleware.js';
 import { BusinessRulesService } from '../../rules/business-rules.service.js';
 import { DebtTransactionType } from '../../../config/constants.js';
-import { AuditService } from '../../audit/audit.service.js';
 
 export class DebtService {
   /**
@@ -21,7 +20,7 @@ export class DebtService {
       throw new NotFoundError('Đại lý', dealerId);
     }
 
-    const maxDebtAllowed = await BusinessRulesService.getQD3DebtLimit(dealer.tier.name);
+    const maxDebtAllowed = await BusinessRulesService.getQD3DebtLimit(dealer.tier);
     const remainingCredit = Math.max(0, maxDebtAllowed - dealer.currentDebt);
 
     // Lấy thông tin thanh toán gần nhất & hóa đơn gần nhất
@@ -151,7 +150,7 @@ export class DebtService {
 
     const items = await Promise.all(
       dealers.map(async (d, index) => {
-        const maxDebt = await BusinessRulesService.getQD3DebtLimit(d.tier.name);
+        const maxDebt = await BusinessRulesService.getQD3DebtLimit(d.tier);
         return {
           stt: skip + index + 1,
           id: d.id,
@@ -186,8 +185,9 @@ export class DebtService {
       adjustmentAmount: number; // Dương: tăng nợ, Âm: giảm nợ
       reason: string;
     },
-    adminUserId: string
+    admin: { id: string; role?: string | null } | string,
   ) {
+    const actor = typeof admin === 'string' ? { id: admin, role: null } : admin;
     if (params.adjustmentAmount === 0) {
       throw new ValidationError('Số tiền điều chỉnh phải khác 0');
     }
@@ -215,7 +215,14 @@ export class DebtService {
 
       await tx.dealer.update({
         where: { id: dealerId },
-        data: { currentDebt: currentBalance },
+        data: {
+          currentDebt: currentBalance,
+          lastUpdatedById: actor.id,
+          lastUpdatedByRole: actor.role ?? null,
+          lastUpdateAction: 'ADJUST_DEBT_MANUAL',
+          lastUpdateDetails: JSON.stringify({ adjustmentAmount: params.adjustmentAmount, reason: params.reason, previousDebt: previousBalance, currentDebt: currentBalance }),
+          lastUpdatedAt: new Date(),
+        },
       });
 
       const ledgerEntry = await tx.debtLedger.create({
@@ -238,20 +245,6 @@ export class DebtService {
         adjustmentAmount: params.adjustmentAmount,
         ledgerEntry,
       };
-    });
-
-    await AuditService.log({
-      userId: adminUserId,
-      action: 'ADJUST_DEBT_MANUAL',
-      entity: 'DEBT',
-      entityId: dealerId,
-      details: {
-        dealerId,
-        adjustmentAmount: params.adjustmentAmount,
-        reason: params.reason,
-        previousDebt: result.previousDebt,
-        currentDebt: result.currentDebt,
-      },
     });
 
     return result;

@@ -29,7 +29,7 @@ export class CreditService {
       throw new NotFoundError('Đại lý', dealerId);
     }
 
-    const maxDebtAllowed = await BusinessRulesService.getQD3DebtLimit(dealer.tier.name);
+    const maxDebtAllowed = await BusinessRulesService.getQD3DebtLimit(dealer.tier);
     const expectedDebt = dealer.currentDebt + orderAmount;
     const remainingCredit = Math.max(0, maxDebtAllowed - dealer.currentDebt);
     const allowed = expectedDebt <= maxDebtAllowed;

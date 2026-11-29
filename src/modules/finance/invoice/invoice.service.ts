@@ -3,14 +3,16 @@ import { CreateInvoiceInput, QueryInvoiceInput } from './invoice.schema.js';
 import { BusinessRuleViolationError, NotFoundError, ValidationError } from '../../../middleware/error.middleware.js';
 import { DebtTransactionType, InvoiceStatus } from '../../../config/constants.js';
 import { BusinessRulesService } from '../../rules/business-rules.service.js';
-import { AuditService } from '../../audit/audit.service.js';
+
+type CurrentActor = { id: string; role?: string | null };
 
 export class InvoiceService {
   /**
    * Tạo hóa đơn / Phiếu xuất phát sinh công nợ (BM3 -> Invoice)
    * Kiểm tra hạn mức công nợ theo QĐ3 trước khi ghi nhận nợ
    */
-  public static async createInvoice(data: CreateInvoiceInput, createdById?: string | null) {
+  public static async createInvoice(data: CreateInvoiceInput, createdBy?: CurrentActor | string | null) {
+    const actor = typeof createdBy === 'string' ? { id: createdBy, role: null } : createdBy;
     const dealer = await prisma.dealer.findUnique({
       where: { id: data.dealerId },
       include: {
@@ -27,7 +29,7 @@ export class InvoiceService {
     }
 
     // Kiểm tra quy định QĐ3: Hạn mức nợ tối đa
-    const maxDebtAllowed = await BusinessRulesService.getQD3DebtLimit(dealer.tier.name);
+    const maxDebtAllowed = await BusinessRulesService.getQD3DebtLimit(dealer.tier);
     const expectedDebtAfterInvoice = dealer.currentDebt + data.totalAmount;
 
     if (expectedDebtAfterInvoice > maxDebtAllowed) {
@@ -48,20 +50,21 @@ export class InvoiceService {
 
     // Thực hiện trong Database Transaction
     const result = await prisma.$transaction(async (tx) => {
-      // Re-verify inside tx
-      const freshDealer = await tx.dealer.findUnique({
-        where: { id: data.dealerId },
-        include: { tier: true },
-      });
-
+      // Serialize invoice creation with debt changes and QĐ3 tier updates.
+      await tx.$queryRaw`SELECT "id", "tierId" FROM "Dealer" WHERE "id" = ${data.dealerId} FOR UPDATE`;
+      const dealerForTier = await tx.dealer.findUnique({ where: { id: data.dealerId }, select: { tierId: true } });
+      if (!dealerForTier) throw new NotFoundError('Đại lý', data.dealerId);
+      await tx.$queryRaw`SELECT "id" FROM "DealerTier" WHERE "id" = ${dealerForTier.tierId} FOR SHARE`;
+      const freshDealer = await tx.dealer.findUnique({ where: { id: data.dealerId }, include: { tier: true } });
       if (!freshDealer) throw new NotFoundError('Đại lý', data.dealerId);
 
       const freshExpectedDebt = freshDealer.currentDebt + data.totalAmount;
-      if (freshExpectedDebt > maxDebtAllowed) {
+      const freshMaxDebtAllowed = freshDealer.tier.maxDebt;
+      if (freshExpectedDebt > freshMaxDebtAllowed) {
         throw new BusinessRuleViolationError(
           'QD3',
           `Vượt hạn mức nợ cho phép trong giao dịch đồng thời.`,
-          { currentDebt: freshDealer.currentDebt, invoiceAmount: data.totalAmount, maxDebtAllowed }
+          { currentDebt: freshDealer.currentDebt, invoiceAmount: data.totalAmount, maxDebtAllowed: freshMaxDebtAllowed }
         );
       }
 
@@ -71,6 +74,11 @@ export class InvoiceService {
 
       const invoice = await tx.invoice.create({
         data: {
+          lastUpdatedById: actor?.id ?? null,
+          lastUpdatedByRole: actor?.role ?? null,
+          lastUpdateAction: 'ISSUE_INVOICE',
+          lastUpdateDetails: JSON.stringify({ dealerId: data.dealerId, totalAmount: data.totalAmount }),
+          lastUpdatedAt: new Date(),
           invoiceNumber,
           salesOrderId: data.salesOrderId || null,
           dealerId: data.dealerId,
@@ -89,7 +97,14 @@ export class InvoiceService {
 
       await tx.dealer.update({
         where: { id: data.dealerId },
-        data: { currentDebt: currentBalance },
+        data: {
+          currentDebt: currentBalance,
+          lastUpdatedById: actor?.id ?? null,
+          lastUpdatedByRole: actor?.role ?? null,
+          lastUpdateAction: 'ISSUE_INVOICE',
+          lastUpdateDetails: JSON.stringify({ invoiceNumber, previousDebt: previousBalance, currentDebt: currentBalance }),
+          lastUpdatedAt: new Date(),
+        },
       });
 
       const ledgerEntry = await tx.debtLedger.create({
@@ -114,20 +129,6 @@ export class InvoiceService {
         currentDebt: currentBalance,
         ledgerEntry,
       };
-    });
-
-    await AuditService.log({
-      userId: createdById,
-      action: 'ISSUE_INVOICE',
-      entity: 'INVOICE',
-      entityId: result.invoice.id,
-      details: {
-        invoiceNumber: result.invoice.invoiceNumber,
-        dealerId: data.dealerId,
-        totalAmount: data.totalAmount,
-        previousDebt: result.previousDebt,
-        currentDebt: result.currentDebt,
-      },
     });
 
     return result;

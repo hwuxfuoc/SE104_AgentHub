@@ -26,14 +26,16 @@ describe('P3 BM1/BM4 dealer API with migrated PostgreSQL', () => {
   });
   afterAll(async () => { await prisma.$disconnect(); });
 
-  it('creates a dealer with zero debt and an atomic audit log', async () => {
+  it('creates a dealer with zero debt and current update metadata', async () => {
     const res = await post('P3-A');
     expect(res.status).toBe(201);
     expect(res.body.data.currentDebt).toBe(0);
     expect(res.body.data.tier.id).toBe(tierId);
     expect(res.body.data.receivedDate).toBe('2026-10-12T17:00:00.000Z');
     dealerId = res.body.data.id;
-    expect(await prisma.auditLog.count({ where: { entityId: dealerId, action: 'CREATE_DEALER' } })).toBe(1);
+    const createdDealer = await prisma.dealer.findUniqueOrThrow({ where: { id: dealerId } });
+    expect(createdDealer.lastUpdateAction).toBe('CREATE_DEALER');
+    expect(createdDealer.lastUpdatedById).toBeTruthy();
   });
   it('returns a duplicate-code conflict and rejects invalid references', async () => {
     expect((await post('P3-A')).status).toBe(409);

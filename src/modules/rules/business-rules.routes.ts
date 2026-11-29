@@ -10,6 +10,7 @@ const router = Router();
 const updateRuleSchema = z.object({
   value: z.record(z.any()),
   changeReason: z.string().optional(),
+  confirmDebtLimitReduction: z.boolean().optional(),
 });
 
 // GET /api/v1/business-rules - View all rules (Admin, Accountant, Sales, Warehouse)
@@ -50,10 +51,15 @@ router.patch(
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { code } = req.params;
-      const { value, changeReason } = req.body;
-      const userId = req.user!.id;
+      const { value, changeReason, confirmDebtLimitReduction } = req.body;
 
-      const updated = await BusinessRulesService.updateRuleConfig(code, value, userId, changeReason);
+      const updated = await BusinessRulesService.updateRuleConfig(
+        code,
+        value,
+        { id: req.user!.id, role: req.user!.role },
+        changeReason,
+        { confirmDebtLimitReduction },
+      );
 
       res.json({
         success: true,

@@ -11,7 +11,6 @@ Branch P2 xây dựng giao diện vận hành nội bộ cho hệ thống quản
 - Màn hình thu tiền BM5 và hóa đơn: lập phiếu thu, kiểm tra công nợ thời gian thực, danh sách hóa đơn.
 - Màn hình báo cáo BM6.1 (doanh số) và BM6.2 (công nợ) theo tháng với tùy chọn xuất CSV.
 - Màn hình quy định QĐ7: xem và chỉnh sửa cấu hình nghiệp vụ (chỉ Admin).
-- Màn hình nhật ký thao tác (Audit Log).
 - Trang đăng nhập, bảo vệ route theo vai trò và tự động làm mới token.
 - Mock server chạy trong trình duyệt: mô phỏng toàn bộ API để phát triển offline.
 
@@ -39,7 +38,7 @@ apps/admin-web/
 │   │   ├── vouchers/                 # PurchaseReceiptsPage, SalesVouchersPage, VoucherDetail
 │   │   ├── payments/                 # PaymentsPage, InvoicesPage, PaymentFormDrawer
 │   │   ├── reports/ReportsPage.tsx
-│   │   └── rules/                   # RulesPage, AuditLogPage
+│   │   └── rules/                   # RulesPage
 │   ├── lib/
 │   │   ├── api/                     # client.ts, types.ts, errors.ts
 │   │   └── format.ts                # formatVnd, formatDate, formatNumber
@@ -84,7 +83,6 @@ npm test
 | Hóa đơn | `/invoices` | BM3 | P5 invoices |
 | Báo cáo tháng | `/reports` | BM6.1, BM6.2 | P5 reports |
 | Quy định | `/rules` | QĐ7 | P5 business-rules |
-| Nhật ký thao tác | `/audit-logs` | — | P5 audit-logs |
 
 Mục gắn **MOCK** hiển thị nhãn vàng trong sidebar và thông báo `MockNotice` trên trang. P4 đã cung cấp API workflow; cần cập nhật client/luồng thao tác và xóa mock handler trước khi gỡ nhãn.
 
@@ -105,7 +103,6 @@ Backend vẫn là nơi kiểm tra quyền thật sự; ma trận dưới đây c
 | Báo cáo (BM6) | ✓ | ✓ | — | ✓ |
 | Quy định (QĐ7) xem | ✓ | ✓ | ✓ | ✓ |
 | Quy định (QĐ7) sửa | ✓ | — | — | — |
-| Nhật ký | ✓ | — | — | ✓ |
 
 ## Phối hợp với backend
 
@@ -116,7 +113,7 @@ P2 phụ thuộc trực tiếp vào các API P5 cho phần tài chính:
 - **BM5 — Form thu tiền**: Khi chọn đại lý, gọi `GET /api/v1/dealers/:id/debt` để hiển thị số nợ hiện tại và đặt giới hạn tối đa cho ô nhập tiền. Khi backend trả `RULE_VIOLATION_QD5`, hiển thị lỗi thân thiện ngay trên form.
 - **BM6 — Báo cáo**: Gọi `GET /api/v1/reports/sales?month=M&year=Y` và `/reports/debt?month=M&year=Y`. Nút "Tải CSV" truyền thêm `&format=csv`.
 - **QĐ7 — Quy định**: Chỉ hiện nút sửa với tài khoản `ADMIN`. Khi `PATCH` thành công, làm mới danh sách để hiển thị giá trị mới.
-- **Audit Log**: `GET /api/v1/audit-logs` với bộ lọc action, userId và khoảng thời gian.
+- **QĐ3 giảm hạn mức**: UI hiển thị cảnh báo và gửi `confirmDebtLimitReduction: true` sau bước xác nhận; backend vẫn từ chối 409 nếu thiếu xác nhận.
 
 ### Với P3 (Commercial Backend)
 

@@ -4,8 +4,10 @@ import { PaymentService } from './payment.service.js';
 export class PaymentController {
   public static async createPayment(req: Request, res: Response, next: NextFunction) {
     try {
-      const collectorId = req.user?.id || null;
-      const result = await PaymentService.createPayment(req.body, collectorId);
+      const result = await PaymentService.createPayment(
+        req.body,
+        req.user ? { id: req.user.id, role: req.user.role } : null,
+      );
 
       res.status(201).json({
         success: true,

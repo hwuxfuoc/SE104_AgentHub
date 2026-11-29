@@ -1,6 +1,6 @@
 # P3: Commercial Backend
 
-Branch P3 được xây dựng từ `feature/bm5-payment-bm6-reports` của P5, dùng chung Express 4, Prisma 5, JWT, BusinessRule và AuditLog. Backend dùng TypeScript strict và PostgreSQL 18 theo stack nhóm đã chốt. Tất cả module dùng cùng schema Prisma.
+Branch P3 được xây dựng từ `feature/bm5-payment-bm6-reports` của P5, dùng chung Express 4, Prisma 5, JWT và BusinessRule. Backend dùng TypeScript strict và PostgreSQL 18 theo stack nhóm đã chốt. Tất cả module dùng cùng schema Prisma.
 
 ## Phạm vi đã triển khai
 
@@ -8,7 +8,8 @@ Branch P3 được xây dựng từ `feature/bm5-payment-bm6-reports` của P5, 
 - Danh sách quận và loại đại lý đang hoạt động cho form BM1.
 - Migration baseline schema P5, migration bổ sung trạng thái danh mục, index và trigger QĐ1.
 - Phân quyền: Admin/Sales được ghi; Admin/Sales/Accountant/Warehouse được tra cứu; Dealer chỉ xem hồ sơ của chính mình.
-- AuditLog cùng transaction với tạo/sửa đại lý; API không cho ghi `currentDebt`.
+- Tạo/sửa đại lý lưu metadata của lần cập nhật gần nhất trên bản ghi; API không cho ghi `currentDebt`.
+- `GET /dealer-tiers` chỉ tra cứu. `DealerTier.maxDebt` được QĐ3 cập nhật nguyên tử qua `PATCH /business-rules/QD3` của P5.
 - Giữ nguyên route công nợ của P5, gồm `/dealers/overview` và `/dealers/:id/debt`.
 - OpenAPI riêng cho mốc này: [openapi-commercial.json](openapi-commercial.json).
 

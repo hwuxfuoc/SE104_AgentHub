@@ -76,20 +76,22 @@ async function checkCapacity(tx: Prisma.TransactionClient, districtId: string, e
   assertDealerCapacity(count, parsed.data.maxDealersPerDistrict);
 }
 
-async function audit(tx: Prisma.TransactionClient, actor: AuthUser, action: string, id: string) {
-  await tx.auditLog.create({
-    data: { userId: actor.id, userRole: actor.role, action, entity: 'DEALER', entityId: id },
-  });
-}
-
 export class DealerService {
   static create(input: CreateDealerInput, actor: AuthUser) {
     return write(async (tx) => {
       await validateReferences(tx, input.districtId, input.tierId);
       await checkCapacity(tx, input.districtId);
-      const dealer = await tx.dealer.create({ data: input, include });
-      await audit(tx, actor, 'CREATE_DEALER', dealer.id);
-      return dealer;
+      return tx.dealer.create({
+        data: {
+          ...input,
+          lastUpdatedById: actor.id,
+          lastUpdatedByRole: actor.role,
+          lastUpdateAction: 'CREATE_DEALER',
+          lastUpdateDetails: JSON.stringify({ districtId: input.districtId, tierId: input.tierId }),
+          lastUpdatedAt: new Date(),
+        },
+        include,
+      });
     });
   }
 
@@ -104,9 +106,18 @@ export class DealerService {
       if (input.districtId !== undefined && input.districtId !== existing.districtId) {
         await checkCapacity(tx, input.districtId, id);
       }
-      const dealer = await tx.dealer.update({ where: { id }, data: input, include });
-      await audit(tx, actor, 'UPDATE_DEALER', id);
-      return dealer;
+      return tx.dealer.update({
+        where: { id },
+        data: {
+          ...input,
+          lastUpdatedById: actor.id,
+          lastUpdatedByRole: actor.role,
+          lastUpdateAction: 'UPDATE_DEALER',
+          lastUpdateDetails: JSON.stringify(input),
+          lastUpdatedAt: new Date(),
+        },
+        include,
+      });
     });
   }
 
