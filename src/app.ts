@@ -13,7 +13,6 @@ import debtRoutes from './modules/finance/debt/debt.routes.js';
 import reportRoutes from './modules/finance/reports/report.routes.js';
 import creditRoutes from './modules/finance/credit/credit.routes.js';
 import businessRulesRoutes from './modules/rules/business-rules.routes.js';
-import auditRoutes from './modules/audit/audit.routes.js';
 import { dealerRoutes, districtRoutes, dealerTierRoutes } from './modules/commercial/dealer/dealer.routes.js';
 import fulfillmentRoutes from './modules/fulfillment/fulfillment.routes.js';
 
@@ -62,7 +61,6 @@ export const createApp = () => {
   app.use('/api/v1/reports', reportRoutes);
   app.use('/api/v1/finance', creditRoutes);
   app.use('/api/v1/business-rules', businessRulesRoutes);
-  app.use('/api/v1/audit-logs', auditRoutes);
   app.use('/api/v1', fulfillmentRoutes);
 
   // 404 Handler

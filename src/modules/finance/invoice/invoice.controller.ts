@@ -4,8 +4,10 @@ import { InvoiceService } from './invoice.service.js';
 export class InvoiceController {
   public static async createInvoice(req: Request, res: Response, next: NextFunction) {
     try {
-      const createdById = req.user?.id || null;
-      const result = await InvoiceService.createInvoice(req.body, createdById);
+      const result = await InvoiceService.createInvoice(
+        req.body,
+        req.user ? { id: req.user.id, role: req.user.role } : null,
+      );
 
       res.status(201).json({
         success: true,

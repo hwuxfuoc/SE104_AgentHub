@@ -3,7 +3,6 @@ import { InvoiceService } from '../finance/invoice/invoice.service.js';
 import { CreditService, CreditCheckResult } from '../finance/credit/credit.service.js';
 import { NotFoundError, ValidationError } from '../../middleware/error.middleware.js';
 import { DebtTransactionType } from '../../config/constants.js';
-import { AuditService } from '../audit/audit.service.js';
 import { Prisma } from '@prisma/client';
 
 export class OrderIntegrationService {
@@ -107,8 +106,26 @@ export class OrderIntegrationService {
 
       await tx.dealer.update({
         where: { id: params.dealerId },
-        data: { currentDebt: currentBalance },
+        data: {
+          currentDebt: currentBalance,
+          lastUpdatedById: params.userId ?? null,
+          lastUpdateAction: 'PROCESS_RETURN_REFUND',
+          lastUpdateDetails: JSON.stringify({ salesOrderId: params.salesOrderId ?? null, returnAmount: params.returnAmount, reason: params.reason }),
+          lastUpdatedAt: new Date(),
+        },
       });
+
+      if (params.salesOrderId) {
+        await tx.salesOrder.updateMany({
+          where: { id: params.salesOrderId },
+          data: {
+            lastUpdatedById: params.userId ?? null,
+            lastUpdateAction: 'PROCESS_RETURN_REFUND',
+            lastUpdateDetails: JSON.stringify({ returnAmount: params.returnAmount, reason: params.reason }),
+            lastUpdatedAt: new Date(),
+          },
+        });
+      }
 
       const ledgerEntry = await tx.debtLedger.create({
         data: {
@@ -131,14 +148,6 @@ export class OrderIntegrationService {
         refundAmount: params.returnAmount,
         ledgerEntry,
       };
-    });
-
-    await AuditService.log({
-      userId: params.userId,
-      action: 'PROCESS_RETURN_REFUND',
-      entity: 'RETURN',
-      entityId: params.salesOrderId,
-      details: params,
     });
 
     return result;

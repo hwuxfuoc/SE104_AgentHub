@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "AgentHub P3 Commercial API",
-    "version": "0.2.0",
+    "version": "0.4.0",
     "description": "Commercial API for dealer admission, dealer lookup, catalog, pricing and promotions. JWT required. Writes: ADMIN/SALES. DEALER can read their own dealer record and the public catalog, current export prices and active promotions."
   },
   "servers": [
@@ -1273,7 +1273,8 @@
               "default": "asc"
             }
           }
-        ]
+        ],
+        "description": "Product master records, paginated. IDs are Product.id, never SKU IDs. Use /skus for voucher/order selection."
       },
       "post": {
         "summary": "Create Product",
@@ -1882,7 +1883,7 @@
                     "data": {
                       "type": "array",
                       "items": {
-                        "$ref": "#/components/schemas/SkuRecord"
+                        "$ref": "#/components/schemas/SkuView"
                       }
                     },
                     "pagination": {
@@ -2118,7 +2119,7 @@
                       ]
                     },
                     "data": {
-                      "$ref": "#/components/schemas/SkuRecord"
+                      "$ref": "#/components/schemas/SkuView"
                     }
                   },
                   "required": [
@@ -2700,7 +2701,7 @@
             "description": "Business rule violation"
           }
         },
-        "description": "Dealer: current export price only, without import price. Staff may request history.",
+        "description": "activeOnly=true returns effective import price with export price calculated using current QD3. Staff activeOnly=false returns stored price history. Dealer always receives active prices, with no importPrice.",
         "parameters": [
           {
             "in": "query",
@@ -2939,6 +2940,83 @@
           }
         }
       }
+    },
+    "/fulfillment/products": {
+      "get": {
+        "summary": "P4 operational SKU lookup (renamed from the shadowed /products route)",
+        "description": "Staff only. IDs represent SKU IDs; /products remains P3 product master. Prefer /skus for the shared P1/P2 catalog contract.",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operational SKU list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "skuId": {
+                            "type": "string"
+                          },
+                          "code": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "category": {
+                            "type": "string"
+                          },
+                          "unit": {
+                            "type": "string"
+                          },
+                          "importPrice": {
+                            "type": "integer"
+                          },
+                          "exportPrice": {
+                            "type": "integer",
+                            "nullable": true
+                          },
+                          "stock": {
+                            "type": "integer"
+                          },
+                          "reserved": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Staff only"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2954,12 +3032,6 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "code": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 50,
-            "pattern": "^[A-Za-z0-9_-]+$"
-          },
           "name": {
             "type": "string",
             "minLength": 1,
@@ -3005,26 +3077,18 @@
           }
         },
         "required": [
-          "code",
           "name",
           "phone",
           "address",
-          "email",
           "districtId",
-          "tierId",
-          "receivedDate"
-        ]
+          "tierId"
+        ],
+        "description": "BM1: server generates an immutable DL + four digit code. Admission date defaults to now. Email is optional."
       },
       "UpdateDealer": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "code": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 50,
-            "pattern": "^[A-Za-z0-9_-]+$"
-          },
           "name": {
             "type": "string",
             "minLength": 1,
@@ -3095,7 +3159,8 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 50,
-            "pattern": "^[A-Za-z0-9_-]+$"
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "readOnly": true
           },
           "name": {
             "type": "string",
@@ -3115,8 +3180,7 @@
           },
           "email": {
             "type": "string",
-            "format": "email",
-            "maxLength": 254
+            "description": "Email or empty string when omitted at admission."
           },
           "districtId": {
             "type": "string",
@@ -3163,6 +3227,35 @@
           },
           "tier": {
             "$ref": "#/components/schemas/DealerTier"
+          },
+          "lastUpdatedById": {
+            "type": "string",
+            "nullable": true,
+            "readOnly": true
+          },
+          "lastUpdatedBy": {
+            "type": "object",
+            "nullable": true,
+            "readOnly": true,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "fullName": {
+                "type": "string"
+              }
+            }
+          },
+          "lastUpdatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "readOnly": true
+          },
+          "lastUpdateAction": {
+            "type": "string",
+            "nullable": true,
+            "readOnly": true
           }
         }
       },
@@ -3385,6 +3478,10 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 100
+          },
+          "isActive": {
+            "type": "boolean",
+            "description": "Inactive records remain available to staff for historical reference."
           }
         },
         "required": [
@@ -3412,6 +3509,10 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 100
+          },
+          "isActive": {
+            "type": "boolean",
+            "description": "Inactive records remain available to staff for historical reference."
           }
         },
         "minProperties": 1,
@@ -3448,6 +3549,10 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "isActive": {
+            "type": "boolean",
+            "description": "Inactive records remain available to staff for historical reference."
           }
         },
         "required": [
@@ -3470,6 +3575,10 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200
+          },
+          "isActive": {
+            "type": "boolean",
+            "description": "Inactive records remain available to staff for historical reference."
           }
         },
         "required": [
@@ -3491,6 +3600,10 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200
+          },
+          "isActive": {
+            "type": "boolean",
+            "description": "Inactive records remain available to staff for historical reference."
           }
         },
         "minProperties": 1,
@@ -3522,6 +3635,10 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "isActive": {
+            "type": "boolean",
+            "description": "Inactive records remain available to staff for historical reference."
           }
         },
         "required": [
@@ -3862,6 +3979,66 @@
           "exportPrice",
           "effectiveFrom",
           "effectiveTo"
+        ]
+      },
+      "SkuView": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/SkuRecord"
+          },
+          {
+            "type": "object",
+            "required": [
+              "product",
+              "unitOfMeasure",
+              "price",
+              "availableStock"
+            ],
+            "properties": {
+              "product": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ProductRecord"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "category": {
+                        "$ref": "#/components/schemas/CategoryRecord"
+                      }
+                    }
+                  }
+                ]
+              },
+              "unitOfMeasure": {
+                "$ref": "#/components/schemas/UnitOfMeasureRecord"
+              },
+              "price": {
+                "type": "object",
+                "nullable": true,
+                "description": "Null when no effective price. importPrice is staff-only; exportPrice uses current QD3.",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "exportPrice": {
+                    "type": "integer"
+                  },
+                  "importPrice": {
+                    "type": "integer"
+                  },
+                  "effectiveFrom": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                }
+              },
+              "availableStock": {
+                "type": "integer",
+                "description": "Sum of onHand minus reserved across active warehouses; order approval rechecks warehouse stock."
+              }
+            }
+          }
         ]
       }
     }

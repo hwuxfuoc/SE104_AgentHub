@@ -4,7 +4,8 @@ import { z } from 'zod';
 import prisma from '../../../config/prisma.js';
 import { authenticate, requireRoles } from '../../../middleware/auth.middleware.js';
 import { AppError, BusinessRuleViolationError, NotFoundError } from '../../../middleware/error.middleware.js';
-import { activeAt, revisePrice } from './pricing.service.js';
+import { activeAt, revisePrice, currentExportRatio, calculateExportPrice } from './pricing.service.js';
+import { readSkuViews } from './sku-view.service.js';
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const id = text(100);
@@ -26,6 +27,9 @@ function route(handler: RequestHandler): RequestHandler {
   return (req, res, next) => {
     Promise.resolve().then(() => handler(req, res, next)).catch((error: unknown) => {
       const message = error instanceof Error ? error.message : '';
+      if (message.includes('SKU_IDENTITY_IN_USE')) {
+        return next(new AppError('SKU đã có tồn kho hoặc chứng từ; không được đổi mặt hàng/đơn vị', 409, 'SKU_IDENTITY_IN_USE'));
+      }
       if (message.includes('QD2_CAPACITY')) {
         return next(new BusinessRuleViolationError('QD2', 'Đã đạt giới hạn số mặt hàng hoặc đơn vị tính'));
       }
@@ -119,24 +123,26 @@ export const categoryRoutes = catalogRoutes({
   remove: (id) => prisma.category.delete({ where: { id } }),
 });
 export const productRoutes = catalogRoutes({
-  schema: named.extend({ categoryId: id }),
+  schema: named.extend({ categoryId: id, isActive: z.boolean().optional() }),
   where: byCodeOrName,
   filters: ['categoryId'],
-  list: (where, _scope, options) => prisma.$transaction([
-    prisma.product.count({ where }), prisma.product.findMany({ where, ...options }),
+  scope: (dealer) => dealer ? { isActive: true } : {},
+  list: (filters, scope, options) => prisma.$transaction([
+    prisma.product.count({ where: { ...filters, ...scope } }), prisma.product.findMany({ where: { ...filters, ...scope }, ...options }),
   ]),
-  get: (id) => prisma.product.findUnique({ where: { id } }),
+  get: (id, scope) => prisma.product.findFirst({ where: { id, ...scope } }),
   create: (data) => prisma.product.create({ data }),
   update: (id, data) => prisma.product.update({ where: { id }, data }),
   remove: (id) => prisma.product.delete({ where: { id } }),
 });
 export const unitRoutes = catalogRoutes({
-  schema: named,
+  schema: named.extend({ isActive: z.boolean().optional() }),
   where: byCodeOrName,
-  list: (where, _scope, options) => prisma.$transaction([
-    prisma.unitOfMeasure.count({ where }), prisma.unitOfMeasure.findMany({ where, ...options }),
+  scope: (dealer) => dealer ? { isActive: true } : {},
+  list: (filters, scope, options) => prisma.$transaction([
+    prisma.unitOfMeasure.count({ where: { ...filters, ...scope } }), prisma.unitOfMeasure.findMany({ where: { ...filters, ...scope }, ...options }),
   ]),
-  get: (id) => prisma.unitOfMeasure.findUnique({ where: { id } }),
+  get: (id, scope) => prisma.unitOfMeasure.findFirst({ where: { id, ...scope } }),
   create: (data) => prisma.unitOfMeasure.create({ data }),
   update: (id, data) => prisma.unitOfMeasure.update({ where: { id }, data }),
   remove: (id) => prisma.unitOfMeasure.delete({ where: { id } }),
@@ -149,10 +155,12 @@ export const skuRoutes = catalogRoutes({
   }),
   filters: ['productId', 'unit'],
   sortableName: false,
-  list: (where, _scope, options) => prisma.$transaction([
-    prisma.sku.count({ where }), prisma.sku.findMany({ where, ...options }),
-  ]),
-  get: (id) => prisma.sku.findUnique({ where: { id } }),
+  scope: (dealer) => ({ dealer }),
+  list: async (where, scope, options) => {
+    const [total, data] = await readSkuViews(where, 'dealer' in scope && scope.dealer === true, options);
+    return [total, data];
+  },
+  get: async (id, scope) => (await readSkuViews({ id }, 'dealer' in scope && scope.dealer === true))[1][0],
   create: (data) => prisma.sku.create({ data }),
   update: (id, data) => prisma.sku.update({ where: { id }, data }),
   remove: (id) => prisma.sku.delete({ where: { id } }),
@@ -171,7 +179,8 @@ export const promotionRoutes = catalogRoutes({
   filters: ['skuId'],
   scope: (dealer) => {
     const now = new Date();
-    return dealer ? { isActive: true, effectiveFrom: { lte: now }, effectiveTo: { gt: now } } : {};
+    return dealer ? { isActive: true, effectiveFrom: { lte: now }, effectiveTo: { gt: now },
+      sku: { product: { isActive: true }, unitOfMeasure: { isActive: true } } } : {};
   },
   list: (filters, scope, options) => {
     const where = { ...filters, ...scope };
@@ -197,16 +206,22 @@ pricingRoutes.use(authenticate);
 pricingRoutes.get('/', read, route(async (req, res) => {
   const { page, limit, skuId, activeOnly } = priceQuery.parse(req.query);
   const dealer = req.user!.role === 'DEALER';
-  const where = { skuId, ...(dealer || activeOnly === 'true' ? activeAt(new Date()) : {}) };
+  const where = { skuId, ...(dealer || activeOnly === 'true' ? activeAt(new Date()) : {}),
+    ...(dealer ? { sku: { product: { isActive: true }, unitOfMeasure: { isActive: true } } } : {}) };
   const [total, data] = await prisma.$transaction([
     prisma.pricing.count({ where }),
     prisma.pricing.findMany({
       where, skip: (page - 1) * limit, take: limit,
       orderBy: [{ effectiveFrom: 'desc' }, { id: 'desc' }],
-      select: dealer ? publicPrice : { ...publicPrice, importPrice: true },
+      select: { ...publicPrice, importPrice: true },
     }),
   ]);
-  res.json({ success: true, data, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } });
+  const ratio = dealer || activeOnly === 'true' ? await currentExportRatio() : undefined;
+  const visible = data.map(({ importPrice, ...price }) => ({
+    ...price, ...(dealer ? {} : { importPrice }),
+    exportPrice: ratio === undefined ? price.exportPrice : calculateExportPrice(importPrice, ratio),
+  }));
+  res.json({ success: true, data: visible, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } });
 }));
 pricingRoutes.get('/:id', staff, route(async (req, res) => {
   const key = id.parse(req.params.id);

@@ -81,12 +81,10 @@ export class DebtController {
     try {
       const dealerId = req.params.id;
       const { adjustmentAmount, reason } = req.body;
-      const adminUserId = req.user!.id;
-
       const result = await DebtService.adjustDealerDebt(
         dealerId,
         { adjustmentAmount, reason },
-        adminUserId
+        { id: req.user!.id, role: req.user!.role },
       );
 
       res.json({

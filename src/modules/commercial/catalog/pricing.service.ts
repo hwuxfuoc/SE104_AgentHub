@@ -5,6 +5,24 @@ import { AppError, BusinessRuleViolationError, NotFoundError } from '../../../mi
 import { BusinessRulesService } from '../../rules/business-rules.service.js';
 
 const ratioSchema = z.object({ exportPriceRatio: z.number().finite().positive() });
+export async function currentExportRatio(db: Prisma.TransactionClient = prisma) {
+  const rule = await db.businessRule.findUnique({ where: { code: 'QD3' } });
+  let config: unknown;
+  try { config = rule ? JSON.parse(rule.value) : BusinessRulesService.getDefaultConfig('QD3'); }
+  catch { throw new AppError('Cấu hình QĐ3 không hợp lệ', 500, 'INVALID_QD3_CONFIG'); }
+  const parsed = ratioSchema.safeParse(config);
+  if (!parsed.success) throw new AppError('Cấu hình QĐ3 không hợp lệ', 500, 'INVALID_QD3_CONFIG');
+  return parsed.data.exportPriceRatio;
+}
+
+export function calculateExportPrice(importPrice: number, ratio: number) {
+  const value = Number(new Prisma.Decimal(importPrice).times(ratio)
+    .toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP));
+  if (!Number.isSafeInteger(value) || value < 1 || value > 2_147_483_647) {
+    throw new BusinessRuleViolationError('QD3', 'Đơn giá xuất sau khi làm tròn ngoài khoảng cho phép');
+  }
+  return value;
+}
 export const activeAt = (at: Date) => ({
   effectiveFrom: { lte: at }, OR: [{ effectiveTo: null }, { effectiveTo: { gt: at } }],
 });
@@ -14,17 +32,7 @@ export async function revisePrice(skuId: string, importPrice: number, currentId?
       Prisma.sql(['SELECT "id" FROM "Sku" WHERE "id" = ', ' FOR UPDATE'], skuId),
     );
     if (sku.length === 0) throw new NotFoundError('SKU', skuId);
-    const rule = await tx.businessRule.findUnique({ where: { code: 'QD3' } });
-    let config: unknown;
-    try { config = rule ? JSON.parse(rule.value) : BusinessRulesService.getDefaultConfig('QD3'); }
-    catch { throw new AppError('Cấu hình QĐ3 không hợp lệ', 500, 'INVALID_QD3_CONFIG'); }
-    const ratio = ratioSchema.safeParse(config);
-    if (!ratio.success) throw new AppError('Cấu hình QĐ3 không hợp lệ', 500, 'INVALID_QD3_CONFIG');
-    const exportPrice = Number(new Prisma.Decimal(importPrice)
-      .times(ratio.data.exportPriceRatio).toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP));
-    if (!Number.isSafeInteger(exportPrice) || exportPrice < 1 || exportPrice > 2_147_483_647) {
-      throw new BusinessRuleViolationError('QD3', 'Đơn giá xuất sau khi làm tròn ngoài khoảng cho phép');
-    }
+    const exportPrice = calculateExportPrice(importPrice, await currentExportRatio(tx));
     const latest = await tx.pricing.findFirst({
       where: { skuId }, orderBy: [{ effectiveFrom: 'desc' }, { id: 'desc' }],
     });
@@ -50,5 +58,5 @@ export async function getEffectivePrice(
     orderBy: [{ effectiveFrom: 'desc' }, { id: 'desc' }],
   });
   if (!price) throw new NotFoundError('Effective price for SKU', skuId);
-  return price;
+  return { ...price, exportPrice: calculateExportPrice(price.importPrice, await currentExportRatio(db)) };
 }

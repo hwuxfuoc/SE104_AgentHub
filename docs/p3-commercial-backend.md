@@ -1,6 +1,6 @@
 # P3: Commercial Backend
 
-Branch P3 được xây dựng từ `feature/bm5-payment-bm6-reports` của P5, dùng chung Express 4, Prisma 5, JWT, BusinessRule và AuditLog. Backend dùng TypeScript strict và PostgreSQL 18 theo stack nhóm đã chốt. Tất cả module dùng cùng schema Prisma.
+Branch P3 được xây dựng từ `feature/bm5-payment-bm6-reports` của P5, dùng chung Express 4, Prisma 5, JWT và BusinessRule. Backend dùng TypeScript strict và PostgreSQL 18 theo stack nhóm đã chốt. Tất cả module dùng cùng schema Prisma.
 
 ## Phạm vi đã triển khai
 
@@ -8,7 +8,8 @@ Branch P3 được xây dựng từ `feature/bm5-payment-bm6-reports` của P5, 
 - Danh sách quận và loại đại lý đang hoạt động cho form BM1.
 - Migration baseline schema P5, migration bổ sung trạng thái danh mục, index và trigger QĐ1.
 - Phân quyền: Admin/Sales được ghi; Admin/Sales/Accountant/Warehouse được tra cứu; Dealer chỉ xem hồ sơ của chính mình.
-- AuditLog cùng transaction với tạo/sửa đại lý; API không cho ghi `currentDebt`.
+- Tạo/sửa đại lý lưu metadata của lần cập nhật gần nhất trên bản ghi; API không cho ghi `currentDebt`.
+- `GET /dealer-tiers` chỉ tra cứu. `DealerTier.maxDebt` được QĐ3 cập nhật nguyên tử qua `PATCH /business-rules/QD3` của P5.
 - Giữ nguyên route công nợ của P5, gồm `/dealers/overview` và `/dealers/:id/debt`.
 - OpenAPI riêng cho mốc này: [openapi-commercial.json](openapi-commercial.json).
 
@@ -58,7 +59,6 @@ Body mẫu khi tạo:
 
 ```json
 {
-  "code": "DL-004",
   "name": "Đại lý mới",
   "phone": "0901234567",
   "address": "123 Nguyễn Trãi",
@@ -69,7 +69,7 @@ Body mẫu khi tạo:
 }
 ```
 
-Ngày nhận yêu cầu ISO 8601 có timezone; response trả UTC. `status` mặc định `ACTIVE`, hỗ trợ `INACTIVE`, `SUSPENDED`. Code duy nhất, 1–50 ký tự chữ/số/`_`/`-`. PATCH chấp nhận các field của POST nhưng phải có ít nhất một field. Field ngoài contract bị từ chối.
+Mã đại lý do server sinh dạng `DL0001`, không nhận `code` trong POST/PATCH; mã cũ giữ nguyên khi nâng cấp. Ngày tiếp nhận mặc định thời điểm tạo, nếu gửi thì dùng ISO 8601 có timezone; response trả UTC. Email có thể bỏ qua khi tạo. `status` mặc định `ACTIVE`, hỗ trợ `INACTIVE`, `SUSPENDED`. PATCH phải có ít nhất một field, field ngoài contract bị từ chối. Sequence bảo đảm mã không trùng khi tiếp nhận đồng thời, có thể có khoảng trống sau giao dịch thất bại; hết dải bốn chữ số trả 409 `DEALER_CODE_EXHAUSTED`.
 
 GET danh sách nhận `page` (mặc định 1), `limit` (20, tối đa 100), `search` (name/code/phone/email), `districtId`, `tierId`, `status`, `sortBy` (name/code/receivedDate/createdAt/currentDebt), `sortOrder` (asc/desc). Mặc định sắp createdAt giảm dần, dùng id để ổn định thứ tự khi bằng nhau. Search dùng phép contains của PostgreSQL, phân biệt hoa/thường và không chuẩn hóa dấu tiếng Việt.
 
@@ -90,7 +90,7 @@ Response thành công: `{ success: true, data: ... }`; danh sách thêm `paginat
 
 Giới hạn toàn cục là `BusinessRule.QD1.maxDealersPerDistrict`, mặc định 4 nếu chưa có rule. Trường `District.maxDealers` cũ được giữ để tương thích P5; không dùng làm giới hạn thứ hai.
 
-Tất cả hồ sơ trong quận đều được tính, kể cả INACTIVE/SUSPENDED. Ngưng hoạt động không tự giải phóng suất. Chuyển quận chỉ được thực hiện khi quận đích còn suất. Nếu Admin giảm giới hạn xuống dưới số hiện có, giữ hồ sơ cũ và cho sửa liên hệ; chặn tiếp nhận/chuyển thêm vào quận đó. Loại/quận ngưng hoạt động không được chọn khi tạo hoặc đổi liên kết, nhưng hồ sơ lịch sử vẫn xem/sửa thông tin liên hệ được.
+Tất cả hồ sơ trong quận đều được tính, kể cả INACTIVE/SUSPENDED. Ngưng hoạt động không tự giải phóng suất. Chuyển quận chỉ được thực hiện khi quận đích còn suất. API QĐ7 chặn giảm sức chứa xuống dưới số đại lý hiện có; nếu cấu hình bị giảm ngoài API, vẫn giữ hồ sơ và cho sửa liên hệ nhưng chặn tiếp nhận/chuyển thêm. Loại/quận ngưng hoạt động không được chọn khi tạo hoặc đổi liên kết, nhưng hồ sơ lịch sử vẫn xem/sửa thông tin liên hệ được.
 
 API đọc cấu hình trong cùng transaction, không dùng cache 60 giây của service quy định. API và trigger PostgreSQL dùng `FOR NO KEY UPDATE` trên quận đích để tuần tự hóa tiếp nhận/chuyển quận. Trigger khóa đọc loại đại lý và rule, kiểm tra lại giới hạn ngay trong giao dịch, kể cả ghi ngoài API. Kiểm thử cạnh tranh dùng hai Prisma connection độc lập vào suất cuối cùng.
 
@@ -102,7 +102,7 @@ npm run build
 npm test
 ```
 
-Test P3 kiểm tra QĐ1, duplicate code, chuyển quận, thay đổi giới hạn, danh mục ngưng hoạt động, phân quyền và scope Dealer, ràng buộc cạnh tranh, cùng khả năng truy cập route P5. Test P5 được chạy chung trong schema PostgreSQL tạm đã seed. CI dùng service PostgreSQL 18.
+Test P3 kiểm tra QĐ1, mã tự sinh không trùng/không cho sửa, chuyển quận, thay đổi giới hạn, danh mục ngưng hoạt động, phân quyền và scope Dealer, ràng buộc cạnh tranh, cùng khả năng truy cập route P5. Test P5 được chạy chung trong schema PostgreSQL tạm đã seed. CI dùng service PostgreSQL 18.
 
 ## Danh mục, bảng giá và khuyến mãi
 
@@ -111,8 +111,8 @@ Xem [OpenAPI thương mại](openapi-commercial.json) để tích hợp P1/P2. D
 | Route | Dữ liệu ghi | Bộ lọc danh sách |
 |---|---|---|
 | /categories | code, name | search |
-| /products | code, name, categoryId | search, categoryId |
-| /units | code, name | search |
+| /products | code, name, categoryId, isActive (tùy chọn) | search, categoryId |
+| /units | code, name, isActive (tùy chọn) | search |
 | /skus | code, productId, unit (tên đơn vị) | search, productId, unit |
 | /promotions | code, name, skuId, minimumQuantity, discountPercent, effectiveFrom, effectiveTo, isActive | search, skuId |
 | /pricing | skuId, importPrice khi tạo; importPrice khi cập nhật | skuId, activeOnly |
@@ -122,3 +122,14 @@ Danh mục và khuyến mãi hỗ trợ GET, POST trên collection và GET, PATC
 Giá ghi theo đồng nguyên dương. Mỗi POST/PATCH giá đóng phiên bản cũ và tạo phiên bản mới theo QĐ3 hiện hành, làm tròn đến đồng. PATCH yêu cầu ID của bản giá mới nhất, trả 409 nếu phiên bản đã đổi. Nhân viên có thể truyền activeOnly=false để xem lịch sử. Ngày giờ gửi theo ISO 8601 có múi giờ. Khuyến mãi cấu hình theo SKU, số lượng tối thiểu và phần trăm giảm trong khoảng thời gian hiệu lực. P4 có thể gọi getEffectivePrice trong pricing.service.ts với transaction của đơn hàng để đọc phiên bản giá hiệu lực. Áp dụng khuyến mãi vào tổng tiền đơn hàng thuộc luồng tích hợp P4.
 
 Tham khảo [PostgreSQL row locks](https://www.postgresql.org/docs/18/explicit-locking.html), [trigger functions](https://www.postgresql.org/docs/18/plpgsql-trigger.html) và [Prisma baseline](https://www.prisma.io/docs/orm/prisma-migrate/workflows/baselining).
+
+## Đồng bộ P3 và P5 ngày 03/12/2026
+
+- Dùng duy nhất bộ `lastUpdatedById`, `lastUpdatedBy`, `lastUpdatedAt`, `lastUpdateAction` và các thuộc tính lần cập nhật gần nhất của P5. Không thêm bộ `updatedById` riêng. Server tự ghi metadata, client không được tự truyền trong form đại lý.
+- Migration `202611290001_current_change_state` của P5 giữ lần thay đổi gần nhất từ dữ liệu cũ rồi bỏ `AuditLog`/`BusinessRuleHistory`. Migration tiếp theo `202612030001_p3_catalog_alignment` thêm sequence mã đại lý, `Product.isActive`, `UnitOfMeasure.isActive` và ràng buộc không đổi mặt hàng/đơn vị của SKU đã có tồn hoặc chứng từ. Không sửa migration đã có trên nhánh P5. Backup trước khi nâng cấp DB có lịch sử: phương án này chủ ý chỉ giữ lần thay đổi gần nhất, không giữ toàn bộ nhật ký.
+- Dùng `npm run db:migrate`, không dùng `db:push`. Bản migration P3 nháp `202611260001_p3_report_alignment` trong worktree cũ chưa phát hành; không chép bản đó vào nhánh đồng bộ này.
+- `/products` trả danh mục Product, còn `/skus` và `/skus/{id}` bổ sung `product.category`, `unitOfMeasure`, `price`, `availableStock`. `price=null` nghĩa là chưa có giá. Đại lý không được thấy giá nhập. Dữ liệu tồn khả dụng tổng hợp từ kho đang hoạt động; duyệt đơn kiểm tra lại kho đã chọn.
+- Route lookup vận hành cũ của P4 chuyển sang `/fulfillment/products` để không trùng `/products`. Phiếu nhập gửi `lines[].skuId` và `unitCost`; đơn hàng gửi `items[].skuId`. Cả hai cần `warehouseId`; không dùng Product.id thay Sku.id.
+- Danh mục ngừng hoạt động được giữ để đọc chứng từ cũ nhưng không dùng cho phiếu nhập/đơn mới. Đổi tên cùng bản ghi đơn vị vẫn giữ tên đã chụp trên chứng từ cũ.
+- QĐ3 của P5 đồng bộ hạn mức với `DealerTier.maxDebt`, có xác nhận khi giảm hạn mức. P3 dùng tỷ lệ hiện hành để tính giá xuất cho bảng giá và đơn mới; không sửa giá của đơn cũ. `getEffectivePrice(skuId, at, tx)` dùng `at` chọn giá nhập, còn tỷ lệ là quy định hiện hành. Muốn xem giá giao dịch cũ phải đọc chi tiết chứng từ; `activeOnly=false` dành cho nhân viên xem các bản giá đã lưu.
+- Các màn hình P1/P2 cần dùng contract trên. Việc sửa toàn bộ form Admin, lỗi build Dealer Portal và deploy được thực hiện ở bước tiếp theo, không nằm trong đợt đồng bộ backend này.
