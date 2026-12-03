@@ -156,7 +156,7 @@ function addLedger(dealerId: string, type: DebtLedgerEntry['transactionType'], r
   ledger.set(dealerId, list);
 }
 
-function createVoucher(dealerId: string, rows: Array<{ productId: string; quantity: number }>, paid: number, at: number, user: MockUser | null, adjustStock = true) {
+function createVoucher(dealerId: string, rows: Array<{ productId: string; quantity: number }>, paid: number, at: number, _user: MockUser | null, adjustStock = true) {
   const dealer = getDealer(dealerId)!;
   const lines: VoucherLine[] = rows.map((r) => {
     const p = products.find((x) => x.id === r.productId)!;

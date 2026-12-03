@@ -22,7 +22,7 @@ router.post('/warehouses', requireRoles(UserRole.ADMIN), asyncRoute(async (req, 
   res.status(201).json({ success: true, data: await FulfillmentService.createWarehouse(warehouseSchema.parse(req.body), req.user!.id) });
 }));
 
-router.get('/products', requireRoles(UserRole.ADMIN, UserRole.SALES, UserRole.WAREHOUSE, UserRole.ACCOUNTANT), asyncRoute(async (req, res) => {
+router.get('/fulfillment/products', requireRoles(UserRole.ADMIN, UserRole.SALES, UserRole.WAREHOUSE, UserRole.ACCOUNTANT), asyncRoute(async (req, res) => {
   const warehouseId = typeof req.query.warehouseId === 'string' ? req.query.warehouseId : undefined;
   res.json({ success: true, data: await FulfillmentService.listProducts(warehouseId) });
 }));

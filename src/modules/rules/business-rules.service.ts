@@ -35,7 +35,7 @@ export interface RuleUpdateOptions {
 
 const qd1ConfigSchema = z.object({
   maxDealerTypes: z.number().int().positive(),
-  totalDistricts: z.number().int().positive(),
+  totalDistricts: z.literal(20).default(20),
   maxDealersPerDistrict: z.number().int().positive(),
 });
 
@@ -88,6 +88,13 @@ export class BusinessRulesService {
 
     const updated = await prisma.$transaction(async (tx) => {
       if (qd1) {
+        // Match admission's district-before-rule lock order.
+        await tx.$queryRaw`SELECT "id" FROM "District" ORDER BY "id" FOR NO KEY UPDATE`;
+        const counts = await tx.dealer.groupBy({ by: ['districtId'], _count: { _all: true } });
+        const over = counts.find((row) => row._count._all > qd1.maxDealersPerDistrict);
+        if (over) throw new BusinessRuleViolationError('QD1', 'Giới hạn mới thấp hơn số đại lý đang có trong quận', {
+          districtId: over.districtId, count: over._count._all,
+        });
         const activeTierCount = await tx.dealerTier.count({ where: { isActive: true } });
         if (qd1.maxDealerTypes < activeTierCount) {
           throw new BusinessRuleViolationError('QD1', 'Số loại đại lý tối đa mới thấp hơn số loại đang hoạt động', {

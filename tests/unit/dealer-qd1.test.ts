@@ -13,7 +13,7 @@ describe('QD1 capacity and BM1 input', () => {
     expect(updateDealerSchema.safeParse({}).success).toBe(false);
     expect(updateDealerSchema.safeParse({ currentDebt: 1 }).success).toBe(false);
     expect(updateDealerSchema.safeParse({ name: '   ' }).success).toBe(false);
-    const input = { code: 'DL-1', name: 'Đại lý', phone: '0901234567', address: '123 ABC',
+    const input = { name: 'Đại lý', phone: '0901234567', address: '123 ABC',
       email: 'test@example.com', districtId: 'district', tierId: 'tier', receivedDate: '2026-02-30T00:00:00Z' };
     expect(createDealerSchema.safeParse(input).success).toBe(false);
   });

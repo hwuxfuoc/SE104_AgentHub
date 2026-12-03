@@ -2,7 +2,6 @@ import { z } from 'zod';
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const fields = {
-  code: text(50).regex(/^[A-Za-z0-9_-]+$/),
   name: text(200),
   phone: text(20).regex(/^\+?[0-9]{8,15}$/),
   address: text(500),
@@ -15,6 +14,8 @@ const fields = {
 
 export const createDealerSchema = z.object(fields).strict().extend({
   status: fields.status.default('ACTIVE'),
+  email: fields.email.optional().transform((value) => value ?? ''),
+  receivedDate: fields.receivedDate.optional(),
 });
 export const updateDealerSchema = z.object(fields).partial().strict()
   .refine((value) => Object.keys(value).length > 0, 'Provide at least one field');

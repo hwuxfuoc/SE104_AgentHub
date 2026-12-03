@@ -6,7 +6,9 @@ import { BusinessRulesService } from '../../rules/business-rules.service.js';
 import type { AuthUser } from '../../../middleware/auth.middleware.js';
 import type { CreateDealerInput, UpdateDealerInput, DealerQuery } from './dealer.schema.js';
 
-const include = { district: true, tier: true } satisfies Prisma.DealerInclude;
+const include = { district: true, tier: true,
+  lastUpdatedBy: { select: { id: true, fullName: true } },
+} satisfies Prisma.DealerInclude;
 const qd1Schema = z.object({ maxDealersPerDistrict: z.number().int().positive() });
 
 export function assertDealerCapacity(count: number, limit: number) {
@@ -81,9 +83,13 @@ export class DealerService {
     return write(async (tx) => {
       await validateReferences(tx, input.districtId, input.tierId);
       await checkCapacity(tx, input.districtId);
+      const [next] = await tx.$queryRaw<Array<{ value: bigint }>>`SELECT nextval('dealer_code_seq') AS value`;
+      if (next.value > 9999n) throw new AppError('Đã hết dải mã DL0001–DL9999', 409, 'DEALER_CODE_EXHAUSTED');
+      const code = `DL${String(next.value).padStart(4, '0')}`;
       return tx.dealer.create({
         data: {
           ...input,
+          code,
           lastUpdatedById: actor.id,
           lastUpdatedByRole: actor.role,
           lastUpdateAction: 'CREATE_DEALER',

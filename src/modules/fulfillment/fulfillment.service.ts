@@ -3,6 +3,7 @@ import type { Prisma } from '@prisma/client';
 import prisma from '../../config/prisma.js';
 import { AppError, BusinessRuleViolationError, NotFoundError, ValidationError } from '../../middleware/error.middleware.js';
 import type { OrderInput, ReceiptInput, ReturnInput } from './fulfillment.schema.js';
+import { calculateExportPrice, currentExportRatio, getEffectivePrice } from '../commercial/catalog/pricing.service.js';
 
 type Tx = Prisma.TransactionClient;
 const MAX_DB_INT = 2_147_483_647;
@@ -68,7 +69,9 @@ export class FulfillmentService {
   }
 
   static async listProducts(warehouseId?: string) {
+    const ratio = await currentExportRatio();
     const skus = await prisma.sku.findMany({
+      where: { product: { isActive: true }, unitOfMeasure: { isActive: true } },
       orderBy: [{ product: { name: 'asc' } }, { code: 'asc' }],
       include: {
         product: { include: { category: true } },
@@ -88,7 +91,7 @@ export class FulfillmentService {
       category: sku.product.category.name,
       unit: sku.unit,
       importPrice: sku.pricings[0]?.importPrice ?? 0,
-      exportPrice: sku.pricings[0]?.exportPrice ?? 0,
+      exportPrice: sku.pricings[0] ? calculateExportPrice(sku.pricings[0].importPrice, ratio) : null,
       stock: sku.inventories.reduce((total, inventory) => total + inventory.onHand - inventory.reserved, 0),
       reserved: sku.inventories.reduce((total, inventory) => total + inventory.reserved, 0),
     }));
@@ -155,8 +158,8 @@ export class FulfillmentService {
       const ratio = config.exportPriceRatio ?? 1.02;
       if (!Number.isFinite(ratio) || ratio <= 0) throw new ValidationError('Cấu hình tỷ lệ giá xuất QĐ3 không hợp lệ');
       for (const line of input.lines) {
-        const sku = await tx.sku.findUnique({
-          where: { id: line.skuId },
+        const sku = await tx.sku.findFirst({
+          where: { id: line.skuId, product: { isActive: true }, unitOfMeasure: { isActive: true } },
           include: { pricings: { where: { effectiveFrom: { lte: input.receivedAt ? new Date(input.receivedAt) : new Date() }, OR: [{ effectiveTo: null }, { effectiveTo: { gt: input.receivedAt ? new Date(input.receivedAt) : new Date() } }] }, orderBy: { effectiveFrom: 'desc' }, take: 1 } },
         });
         if (!sku) throw new NotFoundError('SKU', line.skuId);
@@ -243,10 +246,11 @@ export class FulfillmentService {
     if (!warehouse) throw new NotFoundError('Kho hàng', input.warehouseId);
 
     const order = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "BusinessRule" WHERE "code" = 'QD3' FOR SHARE`;
       const items = [];
       for (const item of input.items) {
-        const sku = await tx.sku.findUnique({
-          where: { id: item.skuId },
+        const sku = await tx.sku.findFirst({
+          where: { id: item.skuId, product: { isActive: true }, unitOfMeasure: { isActive: true } },
           include: {
             pricings: {
               where: { effectiveFrom: { lte: new Date() }, OR: [{ effectiveTo: null }, { effectiveTo: { gt: new Date() } }] },
@@ -255,8 +259,8 @@ export class FulfillmentService {
             },
           },
         });
-        const price = sku?.pricings[0]?.exportPrice;
-        if (!sku || price === undefined) throw new ValidationError(`SKU ${item.skuId} không tồn tại hoặc chưa có giá bán hiệu lực`);
+        if (!sku || !sku.pricings[0]) throw new ValidationError(`SKU ${item.skuId} không tồn tại hoặc chưa có giá bán hiệu lực`);
+        const price = (await getEffectivePrice(sku.id, new Date(), tx)).exportPrice;
         const amount = price * item.quantity;
         if (!Number.isSafeInteger(amount) || amount > MAX_DB_INT) throw new ValidationError('Giá trị dòng hàng vượt giới hạn lưu trữ');
         items.push({ skuId: sku.id, unit: sku.unit, quantity: item.quantity, unitPrice: price, amount });

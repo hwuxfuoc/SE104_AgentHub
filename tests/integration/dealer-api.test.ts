@@ -4,6 +4,7 @@ import { PrismaClient } from '@prisma/client';
 import { createApp } from '../../src/app.js';
 import prisma from '../../src/config/prisma.js';
 import { generateToken } from '../../src/middleware/auth.middleware.js';
+import { BusinessRulesService } from '../../src/modules/rules/business-rules.service.js';
 
 describe('P3 BM1/BM4 dealer API with migrated PostgreSQL', () => {
   const app = createApp();
@@ -12,7 +13,7 @@ describe('P3 BM1/BM4 dealer API with migrated PostgreSQL', () => {
   let districtId: string;
   let dealerId: string;
   let actorId: string;
-  const input = (code: string, target = districtId) => ({ code, name: `Đại lý ${code}`, phone: '0901234567',
+  const input = (code: string, target = districtId) => ({ name: `Đại lý ${code}`, phone: '0901234567',
     address: '123 Nguyễn Trãi', email: `${code}@example.com`, tierId, districtId: target,
     receivedDate: '2026-10-13T00:00:00+07:00' });
   const post = (code: string, target = districtId) => request(app).post('/api/v1/dealers')
@@ -24,21 +25,28 @@ describe('P3 BM1/BM4 dealer API with migrated PostgreSQL', () => {
     tierId = (await prisma.dealerTier.findUniqueOrThrow({ where: { name: 'Loại 1' } })).id;
     districtId = (await prisma.district.create({ data: { code: 'P3-Q1', name: 'Quận P3' } })).id;
   });
-  afterAll(async () => { await prisma.$disconnect(); });
+  afterAll(async () => {
+    await prisma.dealerTier.deleteMany({ where: { name: 'P3-OFF' } });
+    await prisma.$disconnect();
+  });
 
-  it('creates a dealer with zero debt and current update metadata', async () => {
+  it('creates a dealer with zero debt and atomic last-update metadata', async () => {
     const res = await post('P3-A');
     expect(res.status).toBe(201);
     expect(res.body.data.currentDebt).toBe(0);
+    expect(res.body.data.code).toMatch(/^DL\d{4}$/);
+    expect(res.body.data.lastUpdatedById).toBe(actorId);
     expect(res.body.data.tier.id).toBe(tierId);
     expect(res.body.data.receivedDate).toBe('2026-10-12T17:00:00.000Z');
     dealerId = res.body.data.id;
-    const createdDealer = await prisma.dealer.findUniqueOrThrow({ where: { id: dealerId } });
-    expect(createdDealer.lastUpdateAction).toBe('CREATE_DEALER');
-    expect(createdDealer.lastUpdatedById).toBeTruthy();
+    expect(res.body.data.lastUpdateAction).toBe('CREATE_DEALER');
+    expect(res.body.data.lastUpdatedBy.id).toBe(actorId);
   });
-  it('returns a duplicate-code conflict and rejects invalid references', async () => {
-    expect((await post('P3-A')).status).toBe(409);
+  it('rejects user-supplied codes and invalid references', async () => {
+    expect((await request(app).post('/api/v1/dealers').set('Authorization', `Bearer ${token}`)
+      .send({ ...input('P3-A'), code: 'DL0001' })).status).toBe(400);
+    expect((await request(app).patch(`/api/v1/dealers/${dealerId}`).set('Authorization', `Bearer ${token}`)
+      .send({ code: 'DL0002' })).status).toBe(400);
     expect((await post('P3-NOREF', 'missing')).status).toBe(404);
   });
   it('validates pagination, payload fields and immutable finance fields', async () => {
@@ -54,7 +62,7 @@ describe('P3 BM1/BM4 dealer API with migrated PostgreSQL', () => {
       .set('Authorization', `Bearer ${token}`);
     expect(res.status).toBe(200);
     expect(res.body.pagination.total).toBe(2);
-    expect(res.body.data[0].code).toBe('P3-A');
+    expect(res.body.data[0].name).toBe('Đại lý P3-A');
     expect(res.body.data[0].currentDebt).toBe(0);
     const search = await request(app).get('/api/v1/dealers?search=P3-A').set('Authorization', `Bearer ${token}`);
     expect(search.body.data.map((item: { id: string }) => item.id)).toEqual([dealerId]);
@@ -125,7 +133,7 @@ describe('P3 BM1/BM4 dealer API with migrated PostgreSQL', () => {
     const second = new PrismaClient();
     try {
       // Independent connections, bypassing application validation on purpose.
-      const data = (code: string) => ({ ...input(code, q.id), receivedDate: new Date() });
+      const data = (code: string) => ({ ...input(code, q.id), code, receivedDate: new Date() });
       const writes = await Promise.allSettled([
         prisma.dealer.create({ data: data('P3-RACE-A') }),
         second.dealer.create({ data: data('P3-RACE-B') }),
@@ -155,5 +163,25 @@ describe('P3 BM1/BM4 dealer API with migrated PostgreSQL', () => {
     expect((await request(app).get('/api/v1/dealers').set('Authorization', `Bearer ${accToken}`)).status).toBe(200);
     expect((await request(app).patch(`/api/v1/dealers/${dealerId}`).set('Authorization', `Bearer ${accToken}`)
       .send({ name: 'Unauthorized' })).status).toBe(403);
+  });
+  it('defaults admission date/email and generates distinct codes under concurrent admission', async () => {
+    const q = await prisma.district.create({ data: { code: 'P3-DEFAULT', name: 'Quận mã tự sinh' } });
+    const body = { name: 'Tự sinh', phone: '0901234567', address: 'ABC', districtId: q.id, tierId };
+    const results = await Promise.all([1, 2].map(() => request(app).post('/api/v1/dealers')
+      .set('Authorization', `Bearer ${token}`).send(body)));
+    expect(results.map((r) => r.status)).toEqual([201, 201]);
+    expect(new Set(results.map((r) => r.body.data.code)).size).toBe(2);
+    for (const r of results) {
+      expect(r.body.data.code).toMatch(/^DL\d{4}$/);
+      expect(r.body.data.email).toBe('');
+      expect(Math.abs(Date.now() - Date.parse(r.body.data.receivedDate))).toBeLessThan(10000);
+    }
+  });
+  it('rejects QD1 settings conflicting with existing district admissions', async () => {
+    const previous = await prisma.businessRule.findUniqueOrThrow({ where: { code: 'QD1' } });
+    await expect(BusinessRulesService.updateRuleConfig('QD1', {
+      maxDealerTypes: 100, maxDealersPerDistrict: 1,
+    }, actorId)).rejects.toThrow('Giới hạn mới thấp hơn');
+    expect((await prisma.businessRule.findUniqueOrThrow({ where: { code: 'QD1' } })).value).toBe(previous.value);
   });
 });

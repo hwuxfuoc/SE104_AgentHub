@@ -100,6 +100,7 @@ model Category {
 
 model Product {
   id         String   @id @default(cuid())
+  isActive   Boolean  @default(true)
   code       String   @unique
   name       String
   categoryId String
@@ -133,6 +134,7 @@ model Sku {
 
 model UnitOfMeasure {
   id        String   @id @default(cuid())
+  isActive  Boolean  @default(true)
   code      String   @unique
   name      String   @unique
   skus      Sku[]
