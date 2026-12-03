@@ -15,7 +15,6 @@ const PaymentsPage = lazy(() => import('@/features/payments/PaymentsPage'));
 const InvoicesPage = lazy(() => import('@/features/payments/InvoicesPage'));
 const ReportsPage = lazy(() => import('@/features/reports/ReportsPage'));
 const RulesPage = lazy(() => import('@/features/rules/RulesPage'));
-const AuditLogPage = lazy(() => import('@/features/rules/AuditLogPage'));
 const NotFoundPage = lazy(() => import('@/features/NotFoundPage'));
 
 export default function App() {
@@ -52,9 +51,6 @@ export default function App() {
             </Route>
             <Route element={<RequireFeature feature="rules" />}>
               <Route path="rules" element={<RulesPage />} />
-            </Route>
-            <Route element={<RequireFeature feature="audit" />}>
-              <Route path="audit-logs" element={<AuditLogPage />} />
             </Route>
             <Route path="*" element={<NotFoundPage />} />
           </Route>

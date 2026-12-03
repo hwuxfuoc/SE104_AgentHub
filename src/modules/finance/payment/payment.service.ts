@@ -2,14 +2,16 @@ import prisma from '../../../config/prisma.js';
 import { CreatePaymentInput, QueryPaymentInput } from './payment.schema.js';
 import { BusinessRuleViolationError, NotFoundError, ValidationError } from '../../../middleware/error.middleware.js';
 import { DebtTransactionType, InvoiceStatus } from '../../../config/constants.js';
-import { AuditService } from '../../audit/audit.service.js';
 import { BusinessRulesService } from '../../rules/business-rules.service.js';
+
+type CurrentActor = { id: string; role?: string | null };
 
 export class PaymentService {
   /**
    * Tạo phiếu thu tiền (BM5) và kiểm tra quy định QĐ5 (Số tiền thu không vượt quá số nợ)
    */
-  public static async createPayment(data: CreatePaymentInput, collectorId?: string | null) {
+  public static async createPayment(data: CreatePaymentInput, collectedBy?: CurrentActor | string | null) {
+    const actor = typeof collectedBy === 'string' ? { id: collectedBy, role: null } : collectedBy;
     // 1. Kiểm tra đại lý tồn tại
     const dealer = await prisma.dealer.findUnique({
       where: { id: data.dealerId },
@@ -75,13 +77,18 @@ export class PaymentService {
       // Tạo bản ghi Payment
       const payment = await tx.payment.create({
         data: {
+          lastUpdatedById: actor?.id ?? null,
+          lastUpdatedByRole: actor?.role ?? null,
+          lastUpdateAction: 'CREATE_PAYMENT',
+          lastUpdateDetails: JSON.stringify({ dealerId: data.dealerId, amount: data.amount }),
+          lastUpdatedAt: new Date(),
           receiptNumber,
           dealerId: data.dealerId,
           amount: data.amount,
           paymentDate,
           paymentMethod: data.paymentMethod,
           notes: data.notes || `Thu tiền theo BM5 - Phiếu thu ${receiptNumber}`,
-          collectorId: collectorId || null,
+          collectorId: actor?.id ?? null,
         },
       });
 
@@ -145,6 +152,11 @@ export class PaymentService {
         where: { id: data.dealerId },
         data: {
           currentDebt: currentBalance,
+          lastUpdatedById: actor?.id ?? null,
+          lastUpdatedByRole: actor?.role ?? null,
+          lastUpdateAction: 'CREATE_PAYMENT',
+          lastUpdateDetails: JSON.stringify({ receiptNumber, previousDebt: previousBalance, currentDebt: currentBalance }),
+          lastUpdatedAt: new Date(),
         },
       });
 
@@ -180,21 +192,6 @@ export class PaymentService {
           email: updatedDealer.email,
         },
       };
-    });
-
-    // 4. Ghi Audit Log ngoài transaction chính
-    await AuditService.log({
-      userId: collectorId,
-      action: 'CREATE_PAYMENT',
-      entity: 'PAYMENT',
-      entityId: result.payment.id,
-      details: {
-        receiptNumber: result.payment.receiptNumber,
-        dealerId: data.dealerId,
-        amount: data.amount,
-        previousDebt: result.previousDebt,
-        currentDebt: result.currentDebt,
-      },
     });
 
     return result;

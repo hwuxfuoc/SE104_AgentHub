@@ -5,7 +5,6 @@
  * Dữ liệu nằm trong bộ nhớ, tải lại trang sẽ về trạng thái ban đầu.
  */
 import type {
-  AuditLog,
   BusinessRule,
   DebtLedgerEntry,
   Dealer,
@@ -76,19 +75,19 @@ const tiers: DealerTier[] = [
 const rules: BusinessRule[] = [
   {
     id: 'r1', code: 'QD1', name: 'QĐ1 – Đại lý và quận', description: 'Số loại đại lý, số quận, số đại lý tối đa mỗi quận.',
-    value: { maxDealerTypes: 2, totalDistricts: 20, maxDealersPerDistrict: 4 }, isActive: true, updatedAt: daysAgo(30), histories: [],
+    value: { maxDealerTypes: 2, totalDistricts: 20, maxDealersPerDistrict: 4 }, isActive: true, updatedAt: daysAgo(30),
   },
   {
     id: 'r2', code: 'QD2', name: 'QĐ2 – Mặt hàng và đơn vị tính', description: 'Số mặt hàng và số đơn vị tính tối đa.',
-    value: { maxProductCount: 5, maxUnitCount: 3 }, isActive: true, updatedAt: daysAgo(30), histories: [],
+    value: { maxProductCount: 5, maxUnitCount: 3 }, isActive: true, updatedAt: daysAgo(30),
   },
   {
     id: 'r3', code: 'QD3', name: 'QĐ3 – Hạn mức nợ và giá xuất', description: 'Hạn mức nợ từng loại đại lý; đơn giá xuất = đơn giá nhập × tỷ lệ.',
-    value: { tierDebtLimits: { 'Loại 1': 10_000_000, 'Loại 2': 5_000_000 }, exportPriceRatio: 1.02 }, isActive: true, updatedAt: daysAgo(30), histories: [],
+    value: { tierDebtLimits: { 'Loại 1': 10_000_000, 'Loại 2': 5_000_000 }, exportPriceRatio: 1.02 }, isActive: true, updatedAt: daysAgo(30),
   },
   {
     id: 'r5', code: 'QD5', name: 'QĐ5 – Thu tiền', description: 'Số tiền thu không vượt quá số tiền đại lý đang nợ.',
-    value: { strictPaymentLessThanDebt: true }, isActive: true, updatedAt: daysAgo(30), histories: [],
+    value: { strictPaymentLessThanDebt: true }, isActive: true, updatedAt: daysAgo(30),
   },
 ];
 
@@ -134,7 +133,6 @@ const invoices: Invoice[] = [];
 const payments: Payment[] = [];
 const vouchers: Array<SalesVoucher & { at: number }> = [];
 const receipts: PurchaseReceipt[] = [];
-const audit: AuditLog[] = [];
 
 const counters = { PN: 0, PX: 0, PT: 0, HD: 0 };
 const nextCode = (p: keyof typeof counters) => `${p}${String(++counters[p]).padStart(4, '0')}`;
@@ -143,14 +141,6 @@ const getDealer = (id: string) => dealers.find((d) => d.id === id);
 const exportRatio = () => (rules.find((r) => r.code === 'QD3')!.value.exportPriceRatio as number) ?? 1.02;
 const tierLimit = (tierName: string) =>
   ((rules.find((r) => r.code === 'QD3')!.value.tierDebtLimits as Record<string, number>)[tierName] ?? 0);
-
-function pushAudit(user: MockUser | null, action: string, entity: string, entityId: string, details: unknown) {
-  audit.unshift({
-    id: uid('a'), userId: user?.id ?? null, userRole: user?.role ?? null, action, entity, entityId,
-    details: JSON.stringify(details), ipAddress: '127.0.0.1', createdAt: new Date().toISOString(),
-    user: user ? { fullName: user.fullName, email: user.email } : null,
-  });
-}
 
 function addLedger(dealerId: string, type: DebtLedgerEntry['transactionType'], refCode: string, debit: number, credit: number, at: number, notes?: string) {
   const dealer = getDealer(dealerId)!;
@@ -189,7 +179,6 @@ function createVoucher(dealerId: string, rows: Array<{ productId: string; quanti
     invoices.push(inv);
     addLedger(dealerId, 'INVOICE', inv.invoiceNumber, remaining, 0, at, `Phiếu xuất ${code}`);
   }
-  pushAudit(user, 'CREATE_SALES_VOUCHER', 'SALES_VOUCHER', v.id, { code, dealerId, total, paid });
   return v;
 }
 
@@ -217,7 +206,6 @@ function createPayment(dealerId: string, amount: number, method: 'CASH' | 'BANK_
   };
   payments.unshift(p);
   addLedger(dealerId, 'PAYMENT', p.receiptNumber, 0, amount, at, notes);
-  pushAudit(user, 'CREATE_PAYMENT', 'PAYMENT', p.id, { receiptNumber: p.receiptNumber, dealerId, amount });
   return p;
 }
 
@@ -248,7 +236,6 @@ function createPayment(dealerId: string, amount: number, method: 'CASH' | 'BANK_
   P(3, 'd5', 600_000);
   S(2, 'd6', [['p5', 12], ['p4', 2]], 500_000);
   S(1, 'd7', [['p2', 4]], 500_000);
-  audit.length = Math.min(audit.length, 30);
 })();
 
 /* ------------------------------ Helpers ------------------------------ */
@@ -352,6 +339,9 @@ function validateRule(code: string, v: any): MockResponse | null {
   } else if (code === 'QD3') {
     const limits = v.tierDebtLimits as Record<string, number> | undefined;
     if (!limits || Object.values(limits).some((x) => !Number.isInteger(x) || x < 0)) return bad('Hạn mức nợ phải là số nguyên không âm');
+    const configuredTiers = Object.keys(limits).sort().join('|');
+    const currentTiers = tiers.map((tier) => tier.name).sort().join('|');
+    if (configuredTiers !== currentTiers) return bad('Phải khai báo hạn mức cho đúng các loại đại lý hiện có');
     if (!(typeof v.exportPriceRatio === 'number' && v.exportPriceRatio > 0)) return bad('Tỷ lệ giá xuất phải lớn hơn 0');
   }
   return null;
@@ -402,7 +392,6 @@ on('POST', '/dealers', (c) => {
   const d: Dealer = { id: uid('d'), code, name: c.body.name.trim(), phone: c.body.phone, address: c.body.address.trim(), email: c.body.email ?? '',
     districtId: district.id, tierId: tier.id, district, tier, receivedDate: c.body.receivedDate ?? now, status: c.body.status ?? 'ACTIVE', currentDebt: 0, createdAt: now };
   dealers.unshift(d);
-  pushAudit(c.user, 'CREATE_DEALER', 'DEALER', d.id, { code, name: d.name });
   return ok(d, {}, 201);
 });
 on('GET', '/dealers/overview', (c) => need(c) ?? ok(dealers));
@@ -429,7 +418,6 @@ on('PATCH', '/dealers/:id', (c) => {
   }
   if (c.body.districtId) { d.districtId = c.body.districtId; d.district = districts.find((x) => x.id === c.body.districtId)!; }
   (['name', 'phone', 'address', 'email', 'status', 'receivedDate'] as const).forEach((k) => { if (k in c.body) (d as any)[k] = c.body[k]; });
-  pushAudit(c.user, 'UPDATE_DEALER', 'DEALER', d.id, c.body);
   return ok(d);
 });
 
@@ -496,7 +484,7 @@ on('GET', '/reports/debt', (c) => {
   return ok(debtReport(Number(c.query.month), Number(c.query.year)));
 });
 
-on('GET', '/business-rules', (c) => need(c) ?? ok(rules.map((r) => ({ ...r, histories: r.histories.slice(0, 5) }))));
+on('GET', '/business-rules', (c) => need(c) ?? ok(rules));
 on('PATCH', '/business-rules/:id', (c) => {
   const e = need(c, 'ADMIN'); if (e) return e;
   const rule = rules.find((r) => r.code === c.params[0]);
@@ -504,21 +492,19 @@ on('PATCH', '/business-rules/:id', (c) => {
   const v = c.body?.value ?? {};
   const err = validateRule(rule.code, v);
   if (err) return err;
-  rule.histories.unshift({ id: uid('rh'), oldValue: rule.value, newValue: v, changeReason: c.body?.changeReason || 'Cập nhật theo QĐ7', changedAt: new Date().toISOString(),
-    changedBy: { id: c.user!.id, fullName: c.user!.fullName, email: c.user!.email, role: c.user!.role } });
+  const lowered = rule.code === 'QD3' && tiers.some((tier) => (v.tierDebtLimits as Record<string, number>)[tier.name] < tier.maxDebt);
+  if (lowered && c.body?.confirmDebtLimitReduction !== true) {
+    return fail(409, 'DEBT_LIMIT_REDUCTION_CONFIRMATION_REQUIRED', 'Việc giảm hạn mức nợ cần được xác nhận rõ ràng trước khi áp dụng.');
+  }
   rule.value = v; rule.updatedAt = new Date().toISOString();
+  rule.lastUpdatedAt = rule.updatedAt;
+  rule.lastUpdateAction = 'UPDATE_BUSINESS_RULE';
+  rule.lastUpdateReason = c.body?.changeReason || 'Cập nhật theo QĐ7';
+  rule.lastUpdatedBy = { id: c.user!.id, fullName: c.user!.fullName, email: c.user!.email, role: c.user!.role };
+  rule.lastUpdatedByRole = c.user!.role;
+  rule.lastUpdateDetails = { ruleCode: rule.code, newValue: v };
   if (rule.code === 'QD3') tiers.forEach((t) => { t.maxDebt = (v.tierDebtLimits as Record<string, number>)[t.name] ?? t.maxDebt; });
-  pushAudit(c.user, 'UPDATE_BUSINESS_RULE', 'BUSINESS_RULE', rule.id, { ruleCode: rule.code, newValue: v });
   return ok(rule);
-});
-
-on('GET', '/audit-logs', (c) => {
-  const e = need(c, 'ADMIN', 'ACCOUNTANT'); if (e) return e;
-  let list = audit.slice();
-  if (c.query.entity) list = list.filter((a) => a.entity === c.query.entity);
-  if (c.query.action) list = list.filter((a) => a.action === c.query.action);
-  const { items, pagination } = paginate(list, c.query);
-  return ok(items, { pagination });
 });
 
 /* ----- Contract đề xuất (backend chưa có) ----- */
@@ -547,7 +533,6 @@ on('POST', '/purchase-receipts', (c) => {
   });
   const rec: PurchaseReceipt = { id: uid('pn'), code: nextCode('PN'), date: c.body?.date ?? new Date().toISOString(), total: lines.reduce((s, l) => s + l.amount, 0), createdBy: c.user!.fullName, lines };
   receipts.unshift(rec);
-  pushAudit(c.user, 'CREATE_PURCHASE_RECEIPT', 'PURCHASE_RECEIPT', rec.id, { code: rec.code, total: rec.total });
   return ok(rec, { message: 'Lập phiếu nhập thành công' }, 201);
 });
 

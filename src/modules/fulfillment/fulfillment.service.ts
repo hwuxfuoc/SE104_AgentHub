@@ -2,7 +2,6 @@ import { randomBytes } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import prisma from '../../config/prisma.js';
 import { AppError, BusinessRuleViolationError, NotFoundError, ValidationError } from '../../middleware/error.middleware.js';
-import { AuditService } from '../audit/audit.service.js';
 import type { OrderInput, ReceiptInput, ReturnInput } from './fulfillment.schema.js';
 
 type Tx = Prisma.TransactionClient;
@@ -17,10 +16,10 @@ const orderDetails = {
 
 const code = (prefix: string) => `${prefix}-${Date.now()}-${randomBytes(4).toString('hex').toUpperCase()}`;
 
-async function readQD3Config(tx: Tx) {
+async function readQD3ExportPriceConfig(tx: Tx) {
   await tx.$queryRaw`SELECT "id" FROM "BusinessRule" WHERE "code" = 'QD3' FOR SHARE`;
   const rule = await tx.businessRule.findUnique({ where: { code: 'QD3' } });
-  if (!rule) return { tierDebtLimits: { 'Loại 1': 10_000_000, 'Loại 2': 5_000_000 }, exportPriceRatio: 1.02 };
+  if (!rule) return { exportPriceRatio: 1.02 };
   let config: unknown;
   try {
     config = JSON.parse(rule.value);
@@ -29,25 +28,11 @@ async function readQD3Config(tx: Tx) {
   }
   if (!config || typeof config !== 'object' || Array.isArray(config)) throw new ValidationError('Cấu hình QĐ3 không hợp lệ');
   const values = Object.fromEntries(Object.entries(config));
-  const defaults = { 'Loại 1': 10_000_000, 'Loại 2': 5_000_000 };
-  const rawLimits = values.tierDebtLimits;
-  const tierDebtLimits: Record<string, number> = { ...defaults };
-  if (rawLimits !== undefined) {
-    if (!rawLimits || typeof rawLimits !== 'object' || Array.isArray(rawLimits)) {
-      throw new ValidationError('Cấu hình hạn mức nợ QĐ3 không hợp lệ');
-    }
-    for (const [tier, limit] of Object.entries(rawLimits)) {
-      if (typeof limit !== 'number' || !Number.isSafeInteger(limit) || limit <= 0) {
-        throw new ValidationError(`Hạn mức nợ QĐ3 của ${tier} phải là số nguyên dương`);
-      }
-      tierDebtLimits[tier] = limit;
-    }
-  }
   const exportPriceRatio = values.exportPriceRatio ?? 1.02;
   if (typeof exportPriceRatio !== 'number' || !Number.isFinite(exportPriceRatio) || exportPriceRatio <= 0) {
     throw new ValidationError('Cấu hình tỷ lệ giá xuất QĐ3 không hợp lệ');
   }
-  return { tierDebtLimits, exportPriceRatio };
+  return { exportPriceRatio };
 }
 
 async function lockInventory(tx: Tx, warehouseId: string, skuId: string) {
@@ -65,15 +50,17 @@ async function lockInventory(tx: Tx, warehouseId: string, skuId: string) {
   return tx.inventory.findUniqueOrThrow({ where: { id: rows[0].id } });
 }
 
-async function audit(userId: string, action: string, entity: string, entityId: string, details: object) {
-  await AuditService.log({ userId, action, entity, entityId, details });
-}
-
 export class FulfillmentService {
   static async createWarehouse(input: { code: string; name: string; address?: string }, userId: string) {
-    const warehouse = await prisma.warehouse.create({ data: input });
-    await audit(userId, 'CREATE_WAREHOUSE', 'WAREHOUSE', warehouse.id, { code: warehouse.code, name: warehouse.name });
-    return warehouse;
+    return prisma.warehouse.create({
+      data: {
+        ...input,
+        lastUpdatedById: userId,
+        lastUpdateAction: 'CREATE_WAREHOUSE',
+        lastUpdateDetails: JSON.stringify({ code: input.code, name: input.name }),
+        lastUpdatedAt: new Date(),
+      },
+    });
   }
 
   static async listWarehouses() {
@@ -164,7 +151,7 @@ export class FulfillmentService {
       if (!warehouse) throw new NotFoundError('Kho hàng', input.warehouseId);
       const lines = [];
       const pricingBySku = new Map<string, { unitCost: number; exportPrice: number }>();
-      const config = await readQD3Config(tx);
+      const config = await readQD3ExportPriceConfig(tx);
       const ratio = config.exportPriceRatio ?? 1.02;
       if (!Number.isFinite(ratio) || ratio <= 0) throw new ValidationError('Cấu hình tỷ lệ giá xuất QĐ3 không hợp lệ');
       for (const line of input.lines) {
@@ -185,6 +172,10 @@ export class FulfillmentService {
 
       const result = await tx.purchaseReceipt.create({
         data: {
+          lastUpdatedById: userId,
+          lastUpdateAction: 'RECEIVE_STOCK',
+          lastUpdateDetails: JSON.stringify({ warehouseId: input.warehouseId }),
+          lastUpdatedAt: new Date(),
           receiptNumber: code('PN'),
           warehouseId: input.warehouseId,
           receivedAt: input.receivedAt ? new Date(input.receivedAt) : new Date(),
@@ -216,7 +207,6 @@ export class FulfillmentService {
       }
       return result;
     });
-    await audit(userId, 'RECEIVE_STOCK', 'PURCHASE_RECEIPT', receipt.id, { receiptNumber: receipt.receiptNumber });
     return receipt;
   }
 
@@ -275,6 +265,10 @@ export class FulfillmentService {
       if (!Number.isSafeInteger(totalAmount) || totalAmount <= 0 || totalAmount > MAX_DB_INT) throw new ValidationError('Tổng đơn hàng vượt giới hạn lưu trữ');
       return tx.salesOrder.create({
         data: {
+          lastUpdatedById: userId,
+          lastUpdateAction: 'CREATE_ORDER',
+          lastUpdateDetails: JSON.stringify({ warehouseId: input.warehouseId }),
+          lastUpdatedAt: new Date(),
           orderNumber: code('DH'),
           dealerId: input.dealerId,
           warehouseId: input.warehouseId,
@@ -287,7 +281,6 @@ export class FulfillmentService {
         include: orderDetails,
       });
     });
-    await audit(userId, 'CREATE_ORDER', 'SALES_ORDER', order.id, { orderNumber: order.orderNumber, totalAmount: order.totalAmount });
     return order;
   }
 
@@ -302,12 +295,13 @@ export class FulfillmentService {
       if (fresh.status !== 'PENDING_APPROVAL') throw new ValidationError(`Không thể duyệt đơn ở trạng thái ${fresh.status}`);
       if (!fresh.warehouseId) throw new ValidationError('Đơn hàng chưa được gán kho');
 
+      const dealerRef = await tx.dealer.findUnique({ where: { id: fresh.dealerId }, select: { tierId: true } });
+      if (!dealerRef) throw new ValidationError('Đại lý không tồn tại hoặc không hoạt động');
+      await tx.$queryRaw`SELECT "id" FROM "DealerTier" WHERE "id" = ${dealerRef.tierId} FOR SHARE`;
       const dealer = await tx.dealer.findUnique({ where: { id: fresh.dealerId }, include: { tier: true } });
       if (!dealer || dealer.status !== 'ACTIVE') throw new ValidationError('Đại lý không tồn tại hoặc không hoạt động');
-      const config = await readQD3Config(tx);
-      const maxDebt = config.tierDebtLimits?.[dealer.tier.name]
-        ?? (dealer.tier.name.toLowerCase().includes('2') ? 5_000_000 : 10_000_000);
-      if (!Number.isSafeInteger(maxDebt) || maxDebt <= 0) throw new ValidationError('Cấu hình hạn mức nợ QĐ3 không hợp lệ');
+      const maxDebt = dealer.tier.maxDebt;
+      if (!Number.isSafeInteger(maxDebt) || maxDebt < 0) throw new ValidationError('Cấu hình hạn mức nợ QĐ3 không hợp lệ');
       const committed = await tx.salesOrder.aggregate({
         where: { dealerId: dealer.id, status: { in: ['APPROVED', 'PROCESSING', 'SHIPPED'] }, id: { not: id } },
         _sum: { totalAmount: true },
@@ -330,14 +324,25 @@ export class FulfillmentService {
           data: { salesOrderId: id, orderItemId: item.id, warehouseId: fresh.warehouseId, skuId: item.skuId, quantity: item.quantity },
         });
       }
-      await tx.shipment.create({ data: { shipmentNumber: code('GH'), salesOrderId: id, status: 'PREPARING' } });
+      await tx.shipment.create({
+        data: {
+          shipmentNumber: code('GH'), salesOrderId: id, status: 'PREPARING',
+          lastUpdatedById: userId, lastUpdateAction: 'APPROVE_ORDER',
+          lastUpdateDetails: JSON.stringify({ salesOrderId: id }), lastUpdatedAt: new Date(),
+        },
+      });
       return tx.salesOrder.update({
         where: { id },
-        data: { status: 'APPROVED', approvedById: userId, approvedAt: new Date() },
+        data: {
+          status: 'APPROVED', approvedById: userId, approvedAt: new Date(),
+          lastUpdatedById: userId,
+          lastUpdateAction: 'APPROVE_ORDER',
+          lastUpdateDetails: JSON.stringify({ totalAmount: fresh.totalAmount }),
+          lastUpdatedAt: new Date(),
+        },
         include: orderDetails,
       });
     });
-    await audit(userId, 'APPROVE_ORDER', 'SALES_ORDER', order.id, { orderNumber: order.orderNumber, totalAmount: order.totalAmount });
     return order;
   }
 
@@ -358,9 +363,15 @@ export class FulfillmentService {
         await tx.stockReservation.update({ where: { id: reservation.id }, data: { status: 'RELEASED' } });
       }
       await tx.shipment.updateMany({ where: { salesOrderId: id, status: 'PREPARING' }, data: { status: 'CANCELLED' } });
-      return tx.salesOrder.update({ where: { id }, data: { status: 'CANCELLED' }, include: orderDetails });
+      return tx.salesOrder.update({
+        where: { id },
+        data: {
+          status: 'CANCELLED', lastUpdatedById: userId, lastUpdateAction: 'CANCEL_ORDER',
+          lastUpdateDetails: JSON.stringify({}), lastUpdatedAt: new Date(),
+        },
+        include: orderDetails,
+      });
     });
-    await audit(userId, 'CANCEL_ORDER', 'SALES_ORDER', order.id, { orderNumber: order.orderNumber });
     return order;
   }
 
@@ -389,11 +400,22 @@ export class FulfillmentService {
         });
         await tx.stockReservation.update({ where: { id: reservation.id }, data: { status: 'FULFILLED' } });
       }
-      const updated = await tx.shipment.update({ where: { id }, data: { status: 'SHIPPED', shippedDate: new Date() } });
-      await tx.salesOrder.update({ where: { id: current.salesOrderId }, data: { status: 'SHIPPED' } });
+      const updated = await tx.shipment.update({
+        where: { id },
+        data: {
+          status: 'SHIPPED', shippedDate: new Date(), lastUpdatedById: userId,
+          lastUpdateAction: 'DISPATCH_SHIPMENT', lastUpdateDetails: JSON.stringify({}), lastUpdatedAt: new Date(),
+        },
+      });
+      await tx.salesOrder.update({
+        where: { id: current.salesOrderId },
+        data: {
+          status: 'SHIPPED', lastUpdatedById: userId, lastUpdateAction: 'DISPATCH_SHIPMENT',
+          lastUpdateDetails: JSON.stringify({ shipmentId: id }), lastUpdatedAt: new Date(),
+        },
+      });
       return updated;
     });
-    await audit(userId, 'DISPATCH_SHIPMENT', 'SHIPMENT', shipment.id, { shipmentNumber: shipment.shipmentNumber });
     return shipment;
   }
 
@@ -416,14 +438,25 @@ export class FulfillmentService {
       if (!current) throw new NotFoundError('Phiếu giao hàng', id);
       if (current.status === 'DELIVERED') return current;
       if (current.status !== 'SHIPPED') throw new ValidationError(`Không thể xác nhận giao ở trạng thái ${current.status}`);
-      const updated = await tx.shipment.update({ where: { id }, data: { status: 'DELIVERED', deliveredAt: new Date() } });
+      const updated = await tx.shipment.update({
+        where: { id },
+        data: {
+          status: 'DELIVERED', deliveredAt: new Date(), lastUpdatedById: userId,
+          lastUpdateAction: 'DELIVER_SHIPMENT', lastUpdateDetails: JSON.stringify({}), lastUpdatedAt: new Date(),
+        },
+      });
       return updated;
     });
 
     const { OrderIntegrationService } = await import('../integration/order-integration.service.js');
     const invoicing = await OrderIntegrationService.processShipmentDeliveryToInvoice({ salesOrderId: shipment.salesOrderId, userId });
-    await prisma.salesOrder.update({ where: { id: shipment.salesOrderId }, data: { status: 'COMPLETED' } });
-    await audit(userId, 'DELIVER_SHIPMENT', 'SHIPMENT', shipment.id, { invoiceId: invoicing.invoice?.id });
+    await prisma.salesOrder.update({
+      where: { id: shipment.salesOrderId },
+      data: {
+        status: 'COMPLETED', lastUpdatedById: userId, lastUpdateAction: 'DELIVER_SHIPMENT',
+        lastUpdateDetails: JSON.stringify({ shipmentId: id, invoiceId: invoicing.invoice?.id ?? null }), lastUpdatedAt: new Date(),
+      },
+    });
     return { shipment, invoicing };
   }
 
@@ -464,6 +497,10 @@ export class FulfillmentService {
       if (!Number.isSafeInteger(debtCreditAmount) || debtCreditAmount > MAX_DB_INT) throw new ValidationError('Giá trị trả hàng vượt giới hạn lưu trữ');
       return tx.salesReturn.create({
         data: {
+          lastUpdatedById: userId,
+          lastUpdateAction: 'CREATE_RETURN',
+          lastUpdateDetails: JSON.stringify({ salesOrderId: order.id }),
+          lastUpdatedAt: new Date(),
           returnNumber: code('TH'),
           salesOrderId: order.id,
           reason: input.reason,
@@ -473,7 +510,6 @@ export class FulfillmentService {
         include: { items: { include: { sku: { include: { product: true } } } } },
       });
     });
-    await audit(userId, 'CREATE_RETURN', 'RETURN', result.id, { returnNumber: result.returnNumber });
     return result;
   }
 
@@ -483,9 +519,15 @@ export class FulfillmentService {
       const salesReturn = await tx.salesReturn.findUnique({ where: { id } });
       if (!salesReturn) throw new NotFoundError('Phiếu trả hàng', id);
       if (salesReturn.status !== 'REQUESTED') throw new ValidationError(`Không thể duyệt phiếu trả ở trạng thái ${salesReturn.status}`);
-      return tx.salesReturn.update({ where: { id }, data: { status: 'APPROVED' }, include: { items: true } });
+      return tx.salesReturn.update({
+        where: { id },
+        data: {
+          status: 'APPROVED', lastUpdatedById: userId, lastUpdateAction: 'APPROVE_RETURN',
+          lastUpdateDetails: JSON.stringify({}), lastUpdatedAt: new Date(),
+        },
+        include: { items: true },
+      });
     });
-    await audit(userId, 'APPROVE_RETURN', 'RETURN', id, { returnNumber: updated.returnNumber });
     return updated;
   }
 
@@ -495,9 +537,15 @@ export class FulfillmentService {
       const salesReturn = await tx.salesReturn.findUnique({ where: { id } });
       if (!salesReturn) throw new NotFoundError('Phiếu trả hàng', id);
       if (salesReturn.status !== 'REQUESTED') throw new ValidationError(`Không thể từ chối phiếu trả ở trạng thái ${salesReturn.status}`);
-      return tx.salesReturn.update({ where: { id }, data: { status: 'REJECTED' }, include: { items: true } });
+      return tx.salesReturn.update({
+        where: { id },
+        data: {
+          status: 'REJECTED', lastUpdatedById: userId, lastUpdateAction: 'REJECT_RETURN',
+          lastUpdateDetails: JSON.stringify({}), lastUpdatedAt: new Date(),
+        },
+        include: { items: true },
+      });
     });
-    await audit(userId, 'REJECT_RETURN', 'RETURN', id, { returnNumber: updated.returnNumber });
     return updated;
   }
 
@@ -533,10 +581,20 @@ export class FulfillmentService {
         data: {
           remainingAmount,
           status: remainingAmount === 0 ? 'PAID' : invoice.paidAmount > 0 ? 'PARTIALLY_PAID' : 'UNPAID',
+          lastUpdatedById: userId,
+          lastUpdateAction: 'RECEIVE_RETURN',
+          lastUpdateDetails: JSON.stringify({ returnId: id, debtCreditAmount: amount }),
+          lastUpdatedAt: new Date(),
         },
       });
       const currentDebt = freshDealer.currentDebt - amount;
-      await tx.dealer.update({ where: { id: dealer.id }, data: { currentDebt } });
+      await tx.dealer.update({
+        where: { id: dealer.id },
+        data: {
+          currentDebt, lastUpdatedById: userId, lastUpdateAction: 'RECEIVE_RETURN',
+          lastUpdateDetails: JSON.stringify({ returnId: id, debtCreditAmount: amount }), lastUpdatedAt: new Date(),
+        },
+      });
       await tx.debtLedger.create({
         data: {
           dealerId: dealer.id, transactionType: 'RETURN', referenceType: 'RETURN', referenceId: id,
@@ -555,11 +613,14 @@ export class FulfillmentService {
       }
       return tx.salesReturn.update({
         where: { id },
-        data: { status: 'RECEIVED', receivedAt: new Date(), debtCreditAmount: amount },
+        data: {
+          status: 'RECEIVED', receivedAt: new Date(), debtCreditAmount: amount,
+          lastUpdatedById: userId, lastUpdateAction: 'RECEIVE_RETURN',
+          lastUpdateDetails: JSON.stringify({ debtCreditAmount: amount }), lastUpdatedAt: new Date(),
+        },
         include: { items: true },
       });
     });
-    await audit(userId, 'RECEIVE_RETURN', 'RETURN', returned.id, { returnNumber: returned.returnNumber, debtCreditAmount: returned.debtCreditAmount });
     return returned;
   }
 

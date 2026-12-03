@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
-  BarChart3, Boxes, ClipboardList, FileDown, FileUp, LayoutDashboard, LogOut, Menu, Moon, PackageSearch, ScrollText, Settings2, Store, Sun, Wallet, X, FlaskConical,
+  BarChart3, Boxes, ClipboardList, FileDown, FileUp, LayoutDashboard, LogOut, Menu, Moon, PackageSearch, Settings2, Store, Sun, Wallet, X, FlaskConical,
 } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { can, ROLE_LABELS, type Feature } from '@/auth/permissions';
@@ -45,7 +45,6 @@ const NAV: Array<{ group: string; items: NavItem[] }> = [
     group: 'Hệ thống',
     items: [
       { to: '/rules', label: 'Quy định', hint: 'Rules · QĐ7', icon: Settings2, feature: 'rules' },
-      { to: '/audit-logs', label: 'Nhật ký thao tác', hint: 'Audit log', icon: ScrollText, feature: 'audit' },
     ],
   },
 ];

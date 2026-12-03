@@ -81,6 +81,14 @@ function validate(fields: FieldDef[], draft: Record<string, string>) {
 
 const fmt = (f: FieldDef, n: number) => (f.suffix === '₫' ? `${formatNumber(n)} ₫` : f.suffix === '%' ? `${String(n).replace('.', ',')}%` : formatNumber(n));
 
+/** The approved design retains one current update snapshot per rule, not a history. */
+const updatesFor = (rule: BusinessRule) => rule.lastUpdatedAt ? [{
+  id: `${rule.id}:latest`,
+  changedAt: rule.lastUpdatedAt,
+  changedBy: rule.lastUpdatedBy ?? { id: 'system', fullName: 'Hệ thống', email: '', role: rule.lastUpdatedByRole ?? '' },
+  changeReason: rule.lastUpdateReason,
+}] : [];
+
 /** QĐ7 – Thay đổi quy định (chỉ Admin). Bước 1: nhập; bước 2: xem tóm tắt và xác nhận. */
 export default function RulesPage() {
   const { user } = useAuth();
@@ -90,7 +98,7 @@ export default function RulesPage() {
 
   return (
     <>
-      <PageHeader title="Quy định" description="QĐ7 – Giá trị quy định lưu trong cơ sở dữ liệu, thay đổi có hiệu lực cho giao dịch lập sau thời điểm lưu. Mọi thay đổi được ghi lịch sử." />
+      <PageHeader title="Quy định" description="QĐ7 – Giá trị quy định lưu trong cơ sở dữ liệu; chỉ thông tin cập nhật gần nhất được lưu. Thay đổi có hiệu lực cho giao dịch lập sau thời điểm lưu." />
       {!writable && (
         <p className="mb-5 flex items-center gap-2 rounded-xl bg-info-soft px-4 py-3 text-sm text-info"><Lock className="size-4" /> Chỉ vai trò Quản trị viên được thay đổi quy định.</p>
       )}
@@ -119,12 +127,12 @@ export default function RulesPage() {
                 )}
               </div>
               <div className="border-t border-line px-5 py-3">
-                <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-muted"><History className="size-3.5" /> Lịch sử thay đổi gần đây</p>
-                {rule.histories.length === 0 ? (
-                  <p className="text-xs text-muted">Chưa có thay đổi quy định.</p>
+                <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-muted"><History className="size-3.5" /> Cập nhật gần nhất</p>
+                {updatesFor(rule).length === 0 ? (
+                  <p className="text-xs text-muted">Chưa có lần cập nhật nào.</p>
                 ) : (
                   <ul className="space-y-1.5 text-xs">
-                    {rule.histories.slice(0, 3).map((h) => (
+                    {updatesFor(rule).map((h) => (
                       <li key={h.id} className="flex flex-wrap items-center gap-x-2 text-muted">
                         <span className="tabular">{formatDateTime(h.changedAt)}</span>·<b className="text-ink">{h.changedBy.fullName}</b>
                         {h.changeReason && <span>— “{h.changeReason}”</span>}
@@ -157,7 +165,12 @@ function RuleEditor({ rule, onClose }: { rule: BusinessRule; onClose: () => void
   const save = async () => {
     setServerError(null);
     try {
-      await update.mutateAsync({ code: rule.code, value: build(rule, fields, draft), changeReason: reason.trim() || undefined });
+      await update.mutateAsync({
+        code: rule.code,
+        value: build(rule, fields, draft),
+        changeReason: reason.trim() || undefined,
+        confirmDebtLimitReduction: lowered.length > 0,
+      });
       toast.success('Cập nhật quy định thành công. Giao dịch lập sau thời điểm này áp dụng giá trị mới.');
       onClose();
     } catch (e) {
@@ -192,7 +205,7 @@ function RuleEditor({ rule, onClose }: { rule: BusinessRule; onClose: () => void
           {fields.map((f) => (
             <Input key={f.key} label={f.label} inputMode="decimal" value={draft[f.key]} error={draft[f.key] !== String(read(rule, f)) ? errs[f.key] : undefined} onChange={(e) => setDraft((d) => ({ ...d, [f.key]: e.target.value }))} leading={f.suffix ? <span className="text-xs">{f.suffix}</span> : undefined} />
           ))}
-          <Textarea label="Lý do thay đổi" placeholder="Không bắt buộc, lưu vào lịch sử" value={reason} onChange={(e) => setReason(e.target.value)} />
+          <Textarea label="Lý do thay đổi" placeholder="Không bắt buộc, lưu cùng lần cập nhật gần nhất" value={reason} onChange={(e) => setReason(e.target.value)} />
         </div>
       ) : (
         <div className="space-y-4">
