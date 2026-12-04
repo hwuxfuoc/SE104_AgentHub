@@ -54,7 +54,7 @@ interface DealerState {
 
 const state = new Map<string, DealerState>();
 
-function initDealer(dealerId: string, seed: typeof DEALER_DATA[0]): DealerState {
+function initDealer(dealerId: string, _seed: typeof DEALER_DATA[0]): DealerState {
   const orders: any[] = [
     { id: `${dealerId}-o1`, orderNumber: 'DH-2026-0042', status: 'SHIPPED',          totalAmount: 2_754_000, createdAt: daysAgo(6),  approvedAt: daysAgo(5),  notes: null, items: [
       { id: 'i1', skuId: 'sku-2', skuCode: 'MH02', productName: 'Dầu ăn Simply 1L', unit: 'Thùng', quantity: 4, unitPrice: 459_000, amount: 1_836_000 },
@@ -227,7 +227,7 @@ on('POST', '/sales-orders', (c) => {
   const st = state.get(dealerId)!;
   const lines: Array<{ skuId: string; quantity: number }> = c.body?.items ?? c.body?.lines ?? [];
   if (!lines.length) return fail(400, 'VALIDATION_ERROR', 'Đơn hàng cần ít nhất một sản phẩm');
-  const items = lines.map((l, i) => {
+  const items = lines.map((l) => {
     const sku = SKUS_SEED.find((s) => s.id === l.skuId);
     if (!sku) throw new Error('SKU not found');
     return { id: uid('oi'), skuId: sku.id, skuCode: sku.code, productName: sku.productName, unit: sku.unit, quantity: l.quantity, unitPrice: sku.exportPrice, amount: sku.exportPrice * l.quantity };

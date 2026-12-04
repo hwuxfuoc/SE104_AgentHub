@@ -7,7 +7,7 @@ const API_PREFIX = '/api/v1';
 const BASE_URL = configuredBaseUrl.endsWith(API_PREFIX)
   ? configuredBaseUrl
   : `${configuredBaseUrl}${API_PREFIX}`;
-export const API_MODE = import.meta.env.VITE_API_MODE === 'real' ? 'real' : 'mock';
+export const API_MODE = import.meta.env.VITE_API_MODE === 'mock' ? 'mock' : 'real';
 
 const TOKEN_KEY = 'agenthub.dealer.token';
 export const tokenStore = {
