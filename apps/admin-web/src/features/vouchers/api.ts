@@ -1,22 +1,99 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, getPaged } from '@/lib/api/client';
-import type { Product, PurchaseReceipt, SalesVoucher } from '@/lib/api/types';
+import { api } from '@/lib/api/client';
+import type { Product, PurchaseReceipt, SalesVoucher, VoucherLine, Warehouse } from '@/lib/api/types';
 
-export const useProducts = () => useQuery({ queryKey: ['products'], queryFn: async () => (await api.get<Product[]>('/products')).data });
+function mapLine(l: any): VoucherLine {
+  return {
+    skuId: l.skuId ?? l.id,
+    productName: l.sku?.product?.name ?? l.productName ?? l.skuId ?? '',
+    unit: l.sku?.unit ?? l.unit ?? '',
+    quantity: l.quantity,
+    unitPrice: l.unitCost ?? l.unitPrice ?? 0,
+    amount: l.amount ?? 0,
+  };
+}
+
+function mapReceipt(r: any): PurchaseReceipt {
+  const lines: VoucherLine[] = (r.lines ?? []).map(mapLine);
+  return {
+    id: r.id,
+    code: r.receiptNumber ?? r.id.slice(-8).toUpperCase(),
+    date: r.receivedAt ?? r.createdAt ?? '',
+    total: lines.reduce((s, l) => s + l.amount, 0),
+    createdBy: r.createdById ?? '',
+    warehouseId: r.warehouseId ?? '',
+    warehouseName: r.warehouse?.name,
+    lines,
+  };
+}
+
+function mapOrder(o: any): SalesVoucher {
+  const lines: VoucherLine[] = (o.items ?? []).map((item: any) => ({
+    skuId: item.skuId ?? '',
+    productName: item.sku?.product?.name ?? item.skuId ?? '',
+    unit: item.sku?.unit ?? '',
+    quantity: item.quantity,
+    unitPrice: item.unitPrice ?? item.unitCost ?? 0,
+    amount: item.amount ?? 0,
+  }));
+  const total = o.totalAmount ?? lines.reduce((s, l) => s + l.amount, 0);
+  return {
+    id: o.id,
+    code: o.code ?? o.id.slice(-8).toUpperCase(),
+    date: o.createdAt ?? '',
+    dealerId: o.dealerId ?? '',
+    dealerName: o.dealer?.name ?? o.dealerId ?? '',
+    total,
+    status: o.status ?? 'PENDING_APPROVAL',
+    paid: 0,
+    remaining: total,
+    lines,
+  };
+}
+
+export const useProducts = () =>
+  useQuery({
+    queryKey: ['fulfillment-products'],
+    queryFn: async () => (await api.get<Product[]>('/fulfillment/products')).data,
+  });
+
+export const useWarehouses = () =>
+  useQuery({
+    queryKey: ['warehouses'],
+    staleTime: 5 * 60_000,
+    queryFn: async () => (await api.get<Warehouse[]>('/warehouses')).data,
+  });
 
 export const usePurchaseReceipts = (page: number) =>
-  useQuery({ queryKey: ['purchase-receipts', page], queryFn: () => getPaged<PurchaseReceipt>('/purchase-receipts', { page, limit: 10 }), placeholderData: keepPreviousData });
+  useQuery({
+    queryKey: ['purchase-receipts', page],
+    queryFn: async () => {
+      const res = await api.get<any[]>('/purchase-receipts', { page, limit: 10 });
+      return { items: res.data.map(mapReceipt), pagination: res.pagination };
+    },
+    placeholderData: keepPreviousData,
+  });
 
 export const useSalesVouchers = (page: number) =>
-  useQuery({ queryKey: ['sales-vouchers', page], queryFn: () => getPaged<SalesVoucher>('/sales-vouchers', { page, limit: 10 }), placeholderData: keepPreviousData });
+  useQuery({
+    queryKey: ['sales-vouchers', page],
+    queryFn: async () => {
+      const res = await api.get<any[]>('/sales-vouchers', { page, limit: 10 });
+      return { items: res.data.map(mapOrder), pagination: res.pagination };
+    },
+    placeholderData: keepPreviousData,
+  });
 
 export function useCreatePurchaseReceipt() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (body: { date?: string; lines: Array<{ productId: string; quantity: number; unitPrice: number }> }) => (await api.post<PurchaseReceipt>('/purchase-receipts', body)).data,
+    mutationFn: async (body: { warehouseId: string; lines: Array<{ skuId: string; quantity: number; unitCost: number }> }) => {
+      const raw = await api.post<any>('/purchase-receipts', body);
+      return mapReceipt(raw.data);
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['purchase-receipts'] });
-      qc.invalidateQueries({ queryKey: ['products'] });
+      qc.invalidateQueries({ queryKey: ['fulfillment-products'] });
     },
   });
 }
@@ -24,9 +101,14 @@ export function useCreatePurchaseReceipt() {
 export function useCreateSalesVoucher() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (body: { dealerId: string; paid: number; lines: Array<{ productId: string; quantity: number }> }) => (await api.post<SalesVoucher>('/sales-vouchers', body)).data,
+    mutationFn: async (body: { dealerId: string; warehouseId: string; items: Array<{ skuId: string; quantity: number }>; notes?: string }) => {
+      const raw = await api.post<any>('/sales-vouchers', body);
+      return mapOrder(raw.data);
+    },
     onSuccess: () => {
-      for (const k of ['sales-vouchers', 'products', 'dealers', 'invoices', 'reports']) qc.invalidateQueries({ queryKey: [k] });
+      for (const k of ['sales-vouchers', 'fulfillment-products', 'dealers', 'invoices', 'reports']) {
+        qc.invalidateQueries({ queryKey: [k] });
+      }
     },
   });
 }

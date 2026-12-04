@@ -161,13 +161,13 @@ function createVoucher(dealerId: string, rows: Array<{ productId: string; quanti
   const lines: VoucherLine[] = rows.map((r) => {
     const p = products.find((x) => x.id === r.productId)!;
     if (adjustStock) p.stock -= r.quantity;
-    return { productId: p.id, productName: p.name, unit: p.unit, quantity: r.quantity, unitPrice: p.exportPrice, amount: r.quantity * p.exportPrice };
+    return { skuId: p.id, productName: p.name, unit: p.unit, quantity: r.quantity, unitPrice: p.exportPrice ?? 0, amount: r.quantity * (p.exportPrice ?? 0) };
   });
   const total = lines.reduce((s, l) => s + l.amount, 0);
   const remaining = total - paid;
   const code = nextCode('PX');
   const v = {
-    id: uid('v'), code, date: new Date(at).toISOString(), dealerId, dealerName: dealer.name, total, paid, remaining, lines, at,
+    id: uid('v'), code, date: new Date(at).toISOString(), dealerId, dealerName: dealer.name, total, status: 'PENDING_APPROVAL', paid, remaining, lines, at,
   };
   vouchers.push(v);
   if (remaining > 0) {
@@ -529,9 +529,9 @@ on('POST', '/purchase-receipts', (c) => {
   const lines: VoucherLine[] = rows.map((r) => {
     const p = products.find((x) => x.id === r.productId)!;
     p.stock += r.quantity; p.importPrice = r.unitPrice; p.exportPrice = Math.round(r.unitPrice * ratio);
-    return { productId: p.id, productName: p.name, unit: p.unit, quantity: r.quantity, unitPrice: r.unitPrice, amount: r.quantity * r.unitPrice };
+    return { skuId: p.id, productName: p.name, unit: p.unit, quantity: r.quantity, unitPrice: r.unitPrice, amount: r.quantity * r.unitPrice };
   });
-  const rec: PurchaseReceipt = { id: uid('pn'), code: nextCode('PN'), date: c.body?.date ?? new Date().toISOString(), total: lines.reduce((s, l) => s + l.amount, 0), createdBy: c.user!.fullName, lines };
+  const rec: PurchaseReceipt = { id: uid('pn'), code: nextCode('PN'), date: c.body?.date ?? new Date().toISOString(), total: lines.reduce((s, l) => s + l.amount, 0), createdBy: c.user!.fullName, warehouseId: c.body?.warehouseId ?? 'mock', lines };
   receipts.unshift(rec);
   return ok(rec, { message: 'Lập phiếu nhập thành công' }, 201);
 });
@@ -553,7 +553,7 @@ on('POST', '/sales-vouchers', (c) => {
     if (!p) return fail(422, 'RULE_VIOLATION_QD2', 'Mặt hàng không thuộc danh mục hiện hành (QĐ2)');
     if (!Number.isInteger(r.quantity) || r.quantity <= 0) return fail(400, 'VALIDATION_ERROR', 'Số lượng phải là số nguyên lớn hơn 0');
     if (r.quantity > p.stock) return fail(422, 'INSUFFICIENT_STOCK', `Không đủ tồn kho "${p.name}": còn ${p.stock}, cần ${r.quantity}`);
-    total += r.quantity * p.exportPrice;
+    total += r.quantity * (p.exportPrice ?? 0);
   }
   if (!Number.isInteger(paid) || paid < 0 || paid > total) return fail(400, 'VALIDATION_ERROR', 'Số tiền trả phải nằm trong khoảng từ 0 đến tổng tiền');
   const limit = tierLimit(d.tier.name) || d.tier.maxDebt;

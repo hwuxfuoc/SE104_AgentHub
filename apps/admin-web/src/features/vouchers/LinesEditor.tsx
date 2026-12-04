@@ -7,17 +7,17 @@ import { formatNumber, formatVnd } from '@/lib/format';
 
 export interface LineDraft {
   key: number;
-  productId: string;
+  skuId: string;
   quantity: number | undefined;
   unitPrice: number | undefined;
 }
 
 let k = 0;
-export const newLine = (): LineDraft => ({ key: ++k, productId: '', quantity: undefined, unitPrice: undefined });
+export const newLine = (): LineDraft => ({ key: ++k, skuId: '', quantity: undefined, unitPrice: undefined });
 
 export const lineAmount = (l: LineDraft, products: Product[], mode: 'purchase' | 'sales') => {
-  const p = products.find((x) => x.id === l.productId);
-  const price = mode === 'sales' ? p?.exportPrice ?? 0 : l.unitPrice ?? 0;
+  const p = products.find((x) => x.id === l.skuId);
+  const price = mode === 'sales' ? (p?.exportPrice ?? 0) : (l.unitPrice ?? 0);
   return (l.quantity ?? 0) * price;
 };
 
@@ -29,16 +29,16 @@ export function LinesEditor({ mode, lines, onChange, products }: { mode: 'purcha
   return (
     <div className="space-y-3">
       {lines.map((l, i) => {
-        const p = products.find((x) => x.id === l.productId);
+        const p = products.find((x) => x.id === l.skuId);
         const over = mode === 'sales' && p && (l.quantity ?? 0) > p.stock;
         return (
           <div key={l.key} className="grid gap-2 rounded-xl border border-line p-3 sm:grid-cols-[1.6fr_0.8fr_1fr_auto] sm:items-start">
             <Select
               aria-label={`Mặt hàng dòng ${i + 1}`}
-              value={l.productId}
+              value={l.skuId}
               onChange={(e) => {
                 const prod = products.find((x) => x.id === e.target.value);
-                patch(l.key, { productId: e.target.value, unitPrice: prod?.importPrice });
+                patch(l.key, { skuId: e.target.value, unitPrice: prod?.importPrice });
               }}
             >
               <option value="">Chọn mặt hàng…</option>
@@ -61,7 +61,7 @@ export function LinesEditor({ mode, lines, onChange, products }: { mode: 'purcha
               <MoneyInput aria-label={`Đơn giá nhập dòng ${i + 1}`} placeholder="Đơn giá nhập" value={l.unitPrice} onValueChange={(v) => patch(l.key, { unitPrice: v })} />
             ) : (
               <div className="flex h-10 items-center rounded-xl bg-surface-2 px-3 text-sm tabular text-muted" title="Đơn giá xuất = đơn giá nhập × tỷ lệ (QĐ3)">
-                {p ? formatVnd(p.exportPrice) : 'Đơn giá xuất'}
+                {p?.exportPrice != null ? formatVnd(p.exportPrice) : 'Đơn giá xuất'}
               </div>
             )}
             <div className="flex items-center gap-2 sm:h-10">
