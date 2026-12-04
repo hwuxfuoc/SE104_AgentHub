@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
-  BarChart3, ClipboardList, FlaskConical, LayoutDashboard, LogOut, Menu, Moon, PackageSearch, RotateCcw, ShoppingCart, Sun, User, Wallet, X,
+  ClipboardList, FlaskConical, LayoutDashboard, LogOut, Menu, Moon, PackageSearch, RotateCcw, ShoppingCart, Sun, User, Wallet, X,
 } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { API_MODE } from '@/lib/api/client';
