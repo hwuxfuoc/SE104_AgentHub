@@ -2,7 +2,7 @@ import { handleMock } from '@/mocks/mock-server';
 import { ApiError } from './errors';
 import type { ApiResponse, Pagination } from './types';
 
-export const API_MODE: 'mock' | 'real' = import.meta.env.VITE_API_MODE === 'real' ? 'real' : 'mock';
+export const API_MODE: 'mock' | 'real' = import.meta.env.VITE_API_MODE === 'mock' ? 'mock' : 'real';
 const BASE_URL: string = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:4000/api/v1';
 
 const TOKEN_KEY = 'agenthub.admin.token';

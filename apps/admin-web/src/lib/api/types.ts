@@ -235,21 +235,31 @@ export interface BusinessRule {
   lastUpdatedByRole?: string | null;
 }
 
-/* ---------- Các module backend chưa có: contract đề xuất (đang mock) ---------- */
+/* ---------- P3/P4 catalog & fulfillment contracts ---------- */
 
+/** Trả về từ GET /fulfillment/products — kết hợp SKU + giá + tồn kho cho màn hình nội bộ. */
 export interface Product {
-  id: string;
+  id: string;    // = skuId
   code: string;
   name: string;
   category: string;
   unit: string;
   importPrice: number;
-  exportPrice: number;
+  exportPrice: number | null;
   stock: number;
 }
 
+export interface Warehouse {
+  id: string;
+  code: string;
+  name: string;
+  address?: string | null;
+  isActive: boolean;
+}
+
+/** Dòng hàng được chuẩn hóa từ response backend cho cả phiếu nhập và phiếu xuất. */
 export interface VoucherLine {
-  productId: string;
+  skuId: string;
   productName: string;
   unit: string;
   quantity: number;
@@ -259,20 +269,23 @@ export interface VoucherLine {
 
 export interface PurchaseReceipt {
   id: string;
-  code: string; // PN0001
-  date: string;
+  code: string;         // receiptNumber
+  date: string;         // receivedAt
   total: number;
-  createdBy: string;
+  createdBy: string;    // createdById
+  warehouseId: string;
+  warehouseName?: string;
   lines: VoucherLine[];
 }
 
 export interface SalesVoucher {
   id: string;
-  code: string; // PX0001
-  date: string;
+  code: string;         // id slice (đơn hàng không có receiptNumber)
+  date: string;         // createdAt
   dealerId: string;
   dealerName: string;
-  total: number;
+  total: number;        // totalAmount
+  status: string;
   paid: number;
   remaining: number;
   lines: VoucherLine[];
