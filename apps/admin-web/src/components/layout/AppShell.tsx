@@ -28,9 +28,9 @@ const NAV: Array<{ group: string; items: NavItem[] }> = [
   {
     group: 'Kho & Bán hàng',
     items: [
-      { to: '/products', label: 'Hàng hóa & Tồn kho', hint: 'Inventory', icon: Boxes, feature: 'products', mock: true },
-      { to: '/purchase-receipts', label: 'Phiếu nhập hàng', hint: 'Purchase · BM2', icon: FileDown, feature: 'purchase-receipts', mock: true },
-      { to: '/sales-vouchers', label: 'Phiếu xuất hàng', hint: 'Sales · BM3', icon: FileUp, feature: 'sales-vouchers', mock: true },
+      { to: '/products', label: 'Hàng hóa & Tồn kho', hint: 'Inventory', icon: Boxes, feature: 'products' },
+      { to: '/purchase-receipts', label: 'Phiếu nhập hàng', hint: 'Purchase · BM2', icon: FileDown, feature: 'purchase-receipts' },
+      { to: '/sales-vouchers', label: 'Phiếu xuất hàng', hint: 'Sales · BM3', icon: FileUp, feature: 'sales-vouchers' },
     ],
   },
   {
