@@ -1,0 +1,44 @@
+name: Local demo Docker
+on:
+  push:
+    branches: [feature/local-demo]
+  workflow_dispatch:
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DEMO_DB_PASSWORD: ci-demo-database-only
+      DEMO_JWT_SECRET: ci-demo-jwt-secret-not-for-production-123456
+      DEMO_PORT: '8080'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start database
+        run: |
+          docker compose -f compose.demo.yml config --quiet
+          docker compose -f compose.demo.yml build app init
+          docker compose -f compose.demo.yml up -d --wait --wait-timeout 120 postgres
+      - name: Initialize and verify restart preserves data
+        run: |
+          docker compose -f compose.demo.yml run --rm --no-deps init
+          docker compose -f compose.demo.yml exec -T postgres psql -U demo -d agenthub -c "UPDATE \"BusinessRule\" SET name = 'demo-persistence-check' WHERE code = 'QD1';"
+          docker compose -f compose.demo.yml run --rm --no-deps init
+          actual=$(docker compose -f compose.demo.yml exec -T postgres psql -U demo -d agenthub -Atc "SELECT name FROM \"BusinessRule\" WHERE code = 'QD1';")
+          test "$actual" = 'demo-persistence-check'
+          docker compose -f compose.demo.yml up -d --no-deps --wait --wait-timeout 120 app
+      - name: Check web routes and real login
+        run: |
+          python - <<'PY'
+          import json, urllib.request
+          base = 'http://127.0.0.1:8080'
+          for path in ['/health', '/admin/', '/dealer/', '/admin/dealers', '/dealer/debt']:
+              assert urllib.request.urlopen(base + path).status == 200, path
+          for email in ['admin@agenthub.vn', 'dealer1@agenthub.vn']:
+              req = urllib.request.Request(base + '/api/v1/auth/login', data=json.dumps({'email': email, 'password': 'password123'}).encode(), headers={'Content-Type': 'application/json'})
+              assert json.load(urllib.request.urlopen(req))['data']['token']
+          PY
+      - name: Logs and cleanup
+        if: always()
+        run: |
+          docker compose -f compose.demo.yml logs --no-color
+          docker compose -f compose.demo.yml down --volumes

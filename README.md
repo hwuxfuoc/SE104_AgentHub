@@ -1,5 +1,30 @@
 # SE104_AgentHub
 
+## Demo cho cả nhóm bằng Docker (Windows)
+
+1. Cài [Docker Desktop](https://www.docker.com/products/docker-desktop/), hoàn tất thiết lập WSL 2/virtualization theo hướng dẫn của Docker. Mở Docker Desktop, dùng **Linux containers**, chờ engine chạy.
+2. Pull nhánh `feature/local-demo`.
+3. Nhấp đúp **`start-demo-docker.bat`**. Lần đầu cần internet để tải image và thư viện; chờ đến khi trang Admin mở ra.
+
+Không cần cài Node.js, npm hoặc PostgreSQL trên máy. Docker dựng PostgreSQL 18, migrate, seed lần đầu và chạy backend + hai giao diện.
+
+| Giao diện | URL | Tài khoản |
+|---|---|---|
+| Admin | http://localhost:8080/admin/ | `admin@agenthub.vn` |
+| Đại lý | http://localhost:8080/dealer/ | `dealer1@agenthub.vn` |
+
+Mật khẩu mẫu: `password123`. Chỉ mở trên máy local. Mỗi máy có dữ liệu demo riêng, không đồng bộ giữa thành viên.
+
+- **Dừng:** bấm `stop-demo-docker.bat`; dữ liệu vẫn được giữ.
+- **Cập nhật code:** pull nhánh rồi bấm lại `start-demo-docker.bat`; image được build lại bằng cache, migration chạy trước ứng dụng. Seed chỉ chạy khi database chưa có user, không ghi đè dữ liệu đang dùng.
+- **Cổng 8080 bị chiếm:** sửa `DEMO_PORT` trong `.local-preview/docker.env`, rồi khởi động lại.
+- **Cấu hình:** mật khẩu DB/JWT ngẫu nhiên được tạo tự động trong `.local-preview/docker.env`, không đưa lên Git. Giữ file này cùng volume; xóa file trong khi giữ volume sẽ làm mật khẩu DB không khớp.
+- **Log:** `docker compose --env-file .local-preview/docker.env -f compose.demo.yml logs --tail 100`.
+- `start-demo.bat` là cách chạy **native cũ**, yêu cầu Node/PostgreSQL riêng; thành viên dùng Docker cần chọn **`start-demo-docker.bat`**.
+
+Workflow `Local demo Docker` kiểm tra build image, migrate/seed, bảo toàn dữ liệu khi khởi động lại, các đường dẫn web và đăng nhập Admin/Đại lý.
+
+
 Xem [quy ước branch và pull request](CONTRIBUTING.md) trước khi đóng góp.
 
 - [Yêu cầu nghiệp vụ](docs/requirements.md)
