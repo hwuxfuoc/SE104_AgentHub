@@ -6,7 +6,7 @@ export class DebtController {
     try {
       const dealerId = req.params.id;
 
-      if (req.user?.role === 'DEALER' && req.user.dealerId && req.user.dealerId !== dealerId) {
+      if (req.user?.role === 'DEALER' && req.user.dealerId !== dealerId) {
         res.status(403).json({
           success: false,
           code: 'FORBIDDEN',
@@ -29,7 +29,7 @@ export class DebtController {
     try {
       const dealerId = req.params.id;
 
-      if (req.user?.role === 'DEALER' && req.user.dealerId && req.user.dealerId !== dealerId) {
+      if (req.user?.role === 'DEALER' && req.user.dealerId !== dealerId) {
         res.status(403).json({
           success: false,
           code: 'FORBIDDEN',

@@ -15,7 +15,10 @@
     "db:migrate": "tsx src/database/migrate.ts",
     "db:seed": "tsx src/database/seed.ts",
     "db:studio": "prisma studio",
-    "lint": "tsc -p tsconfig.check.json --noEmit"
+    "lint": "tsc -p tsconfig.check.json --noEmit",
+    "build:web": "node scripts/build-web.mjs",
+    "build:all": "npm run build && npm run build:web",
+    "preview:local": "node scripts/local-preview.mjs"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",
@@ -44,4 +47,3 @@
     "vitest": "^2.1.8"
   }
 }
-

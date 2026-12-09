@@ -6,7 +6,7 @@ import { UserRole } from '../../../config/constants.js';
 const router = Router();
 
 // GET /api/v1/dealers/debt-overview - Tra cứu công nợ tất cả đại lý (BM4)
-router.get('/overview', authenticate, DebtController.getAllDealersDebt);
+router.get('/overview', authenticate, requireRoles(UserRole.ADMIN, UserRole.ACCOUNTANT, UserRole.SALES), DebtController.getAllDealersDebt);
 
 // GET /api/v1/dealers/:id/debt - Tra cứu chi tiết công nợ 1 đại lý
 router.get('/:id/debt', authenticate, DebtController.getDealerDebtSummary);

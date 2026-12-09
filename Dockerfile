@@ -18,9 +18,11 @@ RUN npx prisma generate
 
 # Copy source code
 COPY src ./src
+COPY apps ./apps
+COPY scripts ./scripts
 
 # Build TypeScript
-RUN npm run build
+RUN npm run build:all
 
 # Production runner stage
 FROM node:22-alpine AS runner
@@ -37,7 +39,7 @@ COPY package*.json ./
 COPY prisma ./prisma/
 
 # Install only production dependencies
-RUN npm ci --only=production
+RUN npm ci --omit=dev
 
 # Copy generated prisma client and built JS
 COPY --from=builder /app/node_modules/@prisma/client ./node_modules/@prisma/client

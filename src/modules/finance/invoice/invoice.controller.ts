@@ -22,7 +22,11 @@ export class InvoiceController {
   public static async getInvoices(req: Request, res: Response, next: NextFunction) {
     try {
       let dealerId = req.query.dealerId as string | undefined;
-      if (req.user?.role === 'DEALER' && req.user.dealerId) {
+      if (req.user?.role === 'DEALER') {
+        if (!req.user.dealerId) {
+          res.status(403).json({ success: false, code: 'FORBIDDEN', message: 'Tài khoản chưa liên kết đại lý' });
+          return;
+        }
         dealerId = req.user.dealerId;
       }
 
@@ -50,7 +54,7 @@ export class InvoiceController {
     try {
       const invoice = await InvoiceService.getInvoiceById(req.params.id);
 
-      if (req.user?.role === 'DEALER' && req.user.dealerId && invoice.dealerId !== req.user.dealerId) {
+      if (req.user?.role === 'DEALER' && invoice.dealerId !== req.user.dealerId) {
         res.status(403).json({
           success: false,
           code: 'FORBIDDEN',

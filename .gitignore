@@ -13,3 +13,5 @@ docs/notebook*
 docs/notebook.md
 /docs/notebook
 /dos/notebook
+
+.local-preview/
