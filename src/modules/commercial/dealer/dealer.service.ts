@@ -103,19 +103,31 @@ export class DealerService {
 
   static update(id: string, input: UpdateDealerInput, actor: AuthUser) {
     return write(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "Dealer" WHERE "id" = ${id} FOR UPDATE`;
       const existing = await tx.dealer.findUnique({ where: { id } });
       if (!existing) throw new NotFoundError('Dealer', id);
-      if (input.districtId !== undefined || input.tierId !== undefined) {
+      if ((input.districtId !== undefined && input.districtId !== existing.districtId) ||
+          (input.tierId !== undefined && input.tierId !== existing.tierId)) {
         await validateReferences(tx, input.districtId ?? existing.districtId, input.tierId ?? existing.tierId);
       }
       // Existing records may still be edited if the configured cap was lowered.
       if (input.districtId !== undefined && input.districtId !== existing.districtId) {
         await checkCapacity(tx, input.districtId, id);
       }
+      if (input.tierId !== undefined && input.tierId !== existing.tierId) {
+        await tx.$queryRaw`SELECT "id" FROM "DealerTier" WHERE "id" = ${input.tierId} FOR SHARE`;
+        const tier = await tx.dealerTier.findUniqueOrThrow({ where: { id: input.tierId } });
+        if (existing.currentDebt > tier.maxDebt) {
+          throw new BusinessRuleViolationError('QD3', 'Công nợ hiện tại vượt hạn mức của loại đại lý mới');
+        }
+      }
+      const data = { ...input };
+      if (data.districtId === existing.districtId) delete data.districtId;
+      if (data.tierId === existing.tierId) delete data.tierId;
       return tx.dealer.update({
         where: { id },
         data: {
-          ...input,
+          ...data,
           lastUpdatedById: actor.id,
           lastUpdatedByRole: actor.role,
           lastUpdateAction: 'UPDATE_DEALER',
@@ -140,7 +152,7 @@ export class DealerService {
       tierId: query.tierId,
       status: query.status,
       ...(query.search ? { OR: ['name', 'code', 'phone', 'email'].map((key) => ({
-        [key]: { contains: query.search },
+        [key]: { contains: query.search, mode: 'insensitive' },
       })) } : {}),
     };
     const [total, items] = await prisma.$transaction([
