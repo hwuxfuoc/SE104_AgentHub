@@ -1,4 +1,5 @@
 import { Router, type RequestHandler } from 'express';
+import { referenceRoutes } from './reference.routes.js';
 import prisma from '../../../config/prisma.js';
 import { authenticate, requireRoles } from '../../../middleware/auth.middleware.js';
 import { ForbiddenError } from '../../../middleware/error.middleware.js';
@@ -38,7 +39,4 @@ export const districtRoutes = Router();
 districtRoutes.get('/', authenticate, read, asyncRoute(async (_req, res) => {
   res.json({ success: true, data: await prisma.district.findMany({ where: { isActive: true }, orderBy: { code: 'asc' } }) });
 }));
-export const dealerTierRoutes = Router();
-dealerTierRoutes.get('/', authenticate, read, asyncRoute(async (_req, res) => {
-  res.json({ success: true, data: await prisma.dealerTier.findMany({ where: { isActive: true }, orderBy: { name: 'asc' } }) });
-}));
+export const dealerTierRoutes = referenceRoutes();

@@ -5,7 +5,7 @@ const fields = {
   name: text(200),
   phone: text(20).regex(/^\+?[0-9]{8,15}$/),
   address: text(500),
-  email: z.string().trim().email().max(254),
+  email: z.string().trim().email().max(254).or(z.literal('')),
   districtId: text(100),
   tierId: text(100),
   receivedDate: z.string().datetime({ offset: true }).transform((value) => new Date(value)),

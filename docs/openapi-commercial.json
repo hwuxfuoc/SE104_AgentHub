@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "AgentHub P3 Commercial API",
-    "version": "0.4.0",
+    "version": "0.5.0",
     "description": "Commercial API for dealer admission, dealer lookup, catalog, pricing and promotions. JWT required. Writes: ADMIN/SALES. DEALER can read their own dealer record and the public catalog, current export prices and active promotions."
   },
   "servers": [
@@ -222,6 +222,121 @@
                 }
               }
             }
+          }
+        },
+        "description": "Active lookup by default, without pagination for compatibility. Staff may include inactive records. Optional page/limit enables pagination. DEALER always sees active records only.",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "includeInactive",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "default": "false"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "sortBy",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "name",
+                "createdAt"
+              ],
+              "default": "name"
+            }
+          },
+          {
+            "name": "sortOrder",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "default": "asc"
+            }
+          }
+        ]
+      },
+      "post": {
+        "summary": "Create dealer tier (Admin, QD1 capacity)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DealerTierCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/DealerTier"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Admin required for writes"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "REFERENCE_DUPLICATE, REFERENCE_IN_USE or USE_QD3_FOR_DEBT_LIMIT"
+          },
+          "422": {
+            "description": "QD1 capacity exceeded"
           }
         }
       }
@@ -3017,6 +3132,136 @@
           }
         }
       }
+    },
+    "/dealer-tiers/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "summary": "Get dealer tier; inactive records restricted to staff",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/DealerTier"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Admin required for writes"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "REFERENCE_DUPLICATE, REFERENCE_IN_USE or USE_QD3_FOR_DEBT_LIMIT"
+          },
+          "422": {
+            "description": "QD1 capacity exceeded"
+          }
+        }
+      },
+      "patch": {
+        "summary": "Update tier name or active status (Admin)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DealerTierPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/DealerTier"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Admin required for writes"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "REFERENCE_DUPLICATE, REFERENCE_IN_USE or USE_QD3_FOR_DEBT_LIMIT"
+          },
+          "422": {
+            "description": "QD1 capacity exceeded"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete an unreferenced tier (Admin)",
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Admin required for writes"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "REFERENCE_DUPLICATE, REFERENCE_IN_USE or USE_QD3_FOR_DEBT_LIMIT"
+          },
+          "422": {
+            "description": "QD1 capacity exceeded"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3049,9 +3294,20 @@
             "maxLength": 500
           },
           "email": {
-            "type": "string",
-            "format": "email",
-            "maxLength": 254
+            "oneOf": [
+              {
+                "type": "string",
+                "format": "email",
+                "maxLength": 254
+              },
+              {
+                "type": "string",
+                "enum": [
+                  ""
+                ]
+              }
+            ],
+            "description": "Optional contact email; empty string is accepted."
           },
           "districtId": {
             "type": "string",
@@ -3106,9 +3362,20 @@
             "maxLength": 500
           },
           "email": {
-            "type": "string",
-            "format": "email",
-            "maxLength": 254
+            "oneOf": [
+              {
+                "type": "string",
+                "format": "email",
+                "maxLength": 254
+              },
+              {
+                "type": "string",
+                "enum": [
+                  ""
+                ]
+              }
+            ],
+            "description": "Optional contact email; empty string is accepted."
           },
           "districtId": {
             "type": "string",
@@ -4040,6 +4307,50 @@
             }
           }
         ]
+      },
+      "DealerTierCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "maxDebt"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "maxDebt": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DealerTierPatch": {
+        "type": "object",
+        "additionalProperties": false,
+        "minProperties": 1,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "maxDebt": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        },
+        "description": "Change name/status. To change an existing maxDebt, use PATCH /business-rules/QD3 for the confirmation flow."
       }
     }
   }

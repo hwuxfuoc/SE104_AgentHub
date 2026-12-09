@@ -50,6 +50,7 @@ const qd3ConfigSchema = z.object({
 });
 
 export class BusinessRulesService {
+  public static invalidateCache(code: string) { this.cache.delete(code); }
   private static cache: Map<string, { value: unknown; expiresAt: number }> = new Map();
   private static readonly CACHE_TTL_MS = 60 * 1000;
 
@@ -87,6 +88,9 @@ export class BusinessRulesService {
     const newValueStr = JSON.stringify(newValue);
 
     const updated = await prisma.$transaction(async (tx) => {
+      if (qd1 || qd2 || qd3) {
+        await tx.$executeRaw`UPDATE "CommercialCatalogGuard" SET "id" = 1 WHERE "id" = 1`;
+      }
       if (qd1) {
         // Match admission's district-before-rule lock order.
         await tx.$queryRaw`SELECT "id" FROM "District" ORDER BY "id" FOR NO KEY UPDATE`;
