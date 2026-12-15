@@ -27,6 +27,8 @@ export const warehouseSchema = z.object({
 export const orderSchema = z.object({
   dealerId: z.string().min(1),
   warehouseId: z.string().min(1),
+  paidAmount: z.number().int().min(0).max(2_147_483_647).optional(),
+  issueDate: z.string().datetime().optional(),
   notes: z.string().max(500).optional(),
   items: z.array(z.object({
     skuId: z.string().min(1),

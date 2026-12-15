@@ -116,4 +116,37 @@ describe('P4 order, inventory and fulfillment workflow', () => {
       .set('Authorization', `Bearer ${token}`);
     expect(dispatch.status).toBe(400);
   });
+
+  it('creates a partially paid invoice and remaining debt for an upfront payment', async () => {
+    const orderResponse = await request(app).post('/api/v1/sales-orders')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        dealerId,
+        warehouseId,
+        paidAmount: 100000,
+        issueDate: '2026-12-02T10:00:00.000Z',
+        items: [{ skuId, quantity: 1 }],
+      });
+    expect(orderResponse.status).toBe(201);
+    const order = orderResponse.body.data;
+    expect(order.remainingAmount).toBe(order.totalAmount - 100000);
+
+    const approved = await request(app).post(`/api/v1/sales-orders/${order.id}/approve`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(approved.status).toBe(200);
+    const shipmentId = approved.body.data.shipments[0].id;
+
+    await request(app).post(`/api/v1/shipments/${shipmentId}/dispatch`)
+      .set('Authorization', `Bearer ${token}`);
+    const delivered = await request(app).post(`/api/v1/shipments/${shipmentId}/deliver`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(delivered.status).toBe(200);
+    expect(delivered.body.data.status).toBe('DELIVERED');
+    expect(delivered.body.data.salesOrderId).toBe(order.id);
+    expect(delivered.body.data.shipmentId).toBe(shipmentId);
+
+    const invoice = await prisma.invoice.findUniqueOrThrow({ where: { salesOrderId: order.id } });
+    expect(invoice.paidAmount).toBe(100000);
+    expect(invoice.remainingAmount).toBe(order.remainingAmount);
+  });
 });

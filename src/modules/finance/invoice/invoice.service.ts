@@ -28,9 +28,15 @@ export class InvoiceService {
       throw new ValidationError(`Đại lý đang ở trạng thái ${dealer.status}, không thể phát sinh hóa đơn mới.`);
     }
 
+    const paidAmount = data.paidAmount ?? 0;
+    if (paidAmount > data.totalAmount) {
+      throw new ValidationError('Số tiền đã thanh toán không được vượt quá tổng hóa đơn.');
+    }
+    const remainingAmount = data.totalAmount - paidAmount;
+
     // Kiểm tra quy định QĐ3: Hạn mức nợ tối đa
     const maxDebtAllowed = await BusinessRulesService.getQD3DebtLimit(dealer.tier);
-    const expectedDebtAfterInvoice = dealer.currentDebt + data.totalAmount;
+    const expectedDebtAfterInvoice = dealer.currentDebt + remainingAmount;
 
     if (expectedDebtAfterInvoice > maxDebtAllowed) {
       throw new BusinessRuleViolationError(
@@ -40,7 +46,7 @@ export class InvoiceService {
           dealerId: dealer.id,
           tierName: dealer.tier.name,
           currentDebt: dealer.currentDebt,
-          invoiceAmount: data.totalAmount,
+          invoiceAmount: remainingAmount,
           expectedDebt: expectedDebtAfterInvoice,
           maxDebtAllowed,
           excessAmount: expectedDebtAfterInvoice - maxDebtAllowed,
@@ -58,13 +64,13 @@ export class InvoiceService {
       const freshDealer = await tx.dealer.findUnique({ where: { id: data.dealerId }, include: { tier: true } });
       if (!freshDealer) throw new NotFoundError('Đại lý', data.dealerId);
 
-      const freshExpectedDebt = freshDealer.currentDebt + data.totalAmount;
+      const freshExpectedDebt = freshDealer.currentDebt + remainingAmount;
       const freshMaxDebtAllowed = freshDealer.tier.maxDebt;
       if (freshExpectedDebt > freshMaxDebtAllowed) {
         throw new BusinessRuleViolationError(
           'QD3',
           `Vượt hạn mức nợ cho phép trong giao dịch đồng thời.`,
-          { currentDebt: freshDealer.currentDebt, invoiceAmount: data.totalAmount, maxDebtAllowed: freshMaxDebtAllowed }
+          { currentDebt: freshDealer.currentDebt, invoiceAmount: remainingAmount, maxDebtAllowed: freshMaxDebtAllowed }
         );
       }
 
@@ -83,9 +89,13 @@ export class InvoiceService {
           salesOrderId: data.salesOrderId || null,
           dealerId: data.dealerId,
           totalAmount: data.totalAmount,
-          paidAmount: 0,
-          remainingAmount: data.totalAmount,
-          status: InvoiceStatus.UNPAID,
+          paidAmount,
+          remainingAmount,
+          status: remainingAmount === 0
+            ? InvoiceStatus.PAID
+            : paidAmount > 0
+              ? InvoiceStatus.PARTIALLY_PAID
+              : InvoiceStatus.UNPAID,
           issueDate,
           dueDate,
           notes: data.notes || `Hóa đơn xuất hàng ${invoiceNumber}`,
@@ -93,7 +103,7 @@ export class InvoiceService {
       });
 
       const previousBalance = freshDealer.currentDebt;
-      const currentBalance = previousBalance + data.totalAmount;
+      const currentBalance = previousBalance + remainingAmount;
 
       await tx.dealer.update({
         where: { id: data.dealerId },
@@ -114,7 +124,7 @@ export class InvoiceService {
           referenceType: 'INVOICE',
           referenceId: invoice.id,
           referenceCode: invoiceNumber,
-          debitAmount: data.totalAmount,
+          debitAmount: remainingAmount,
           creditAmount: 0,
           previousBalance,
           currentBalance,
