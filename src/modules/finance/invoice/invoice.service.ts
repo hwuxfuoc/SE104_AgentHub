@@ -13,6 +13,11 @@ export class InvoiceService {
    */
   public static async createInvoice(data: CreateInvoiceInput, createdBy?: CurrentActor | string | null) {
     const actor = typeof createdBy === 'string' ? { id: createdBy, role: null } : createdBy;
+    const paidAmount = data.paidAmount ?? 0;
+    if (!Number.isSafeInteger(paidAmount) || paidAmount < 0 || paidAmount > data.totalAmount) {
+      throw new ValidationError('Số tiền trả ngay phải là số nguyên từ 0 đến tổng hóa đơn');
+    }
+    const remainingAmount = data.totalAmount - paidAmount;
     const dealer = await prisma.dealer.findUnique({
       where: { id: data.dealerId },
       include: {
@@ -30,7 +35,7 @@ export class InvoiceService {
 
     // Kiểm tra quy định QĐ3: Hạn mức nợ tối đa
     const maxDebtAllowed = await BusinessRulesService.getQD3DebtLimit(dealer.tier);
-    const expectedDebtAfterInvoice = dealer.currentDebt + data.totalAmount;
+    const expectedDebtAfterInvoice = dealer.currentDebt + remainingAmount;
 
     if (expectedDebtAfterInvoice > maxDebtAllowed) {
       throw new BusinessRuleViolationError(
@@ -58,7 +63,7 @@ export class InvoiceService {
       const freshDealer = await tx.dealer.findUnique({ where: { id: data.dealerId }, include: { tier: true } });
       if (!freshDealer) throw new NotFoundError('Đại lý', data.dealerId);
 
-      const freshExpectedDebt = freshDealer.currentDebt + data.totalAmount;
+      const freshExpectedDebt = freshDealer.currentDebt + remainingAmount;
       const freshMaxDebtAllowed = freshDealer.tier.maxDebt;
       if (freshExpectedDebt > freshMaxDebtAllowed) {
         throw new BusinessRuleViolationError(
@@ -83,9 +88,9 @@ export class InvoiceService {
           salesOrderId: data.salesOrderId || null,
           dealerId: data.dealerId,
           totalAmount: data.totalAmount,
-          paidAmount: 0,
-          remainingAmount: data.totalAmount,
-          status: InvoiceStatus.UNPAID,
+          paidAmount,
+          remainingAmount,
+          status: remainingAmount === 0 ? InvoiceStatus.PAID : paidAmount > 0 ? InvoiceStatus.PARTIALLY_PAID : InvoiceStatus.UNPAID,
           issueDate,
           dueDate,
           notes: data.notes || `Hóa đơn xuất hàng ${invoiceNumber}`,
@@ -93,7 +98,7 @@ export class InvoiceService {
       });
 
       const previousBalance = freshDealer.currentDebt;
-      const currentBalance = previousBalance + data.totalAmount;
+      const currentBalance = previousBalance + remainingAmount;
 
       await tx.dealer.update({
         where: { id: data.dealerId },
@@ -114,7 +119,7 @@ export class InvoiceService {
           referenceType: 'INVOICE',
           referenceId: invoice.id,
           referenceCode: invoiceNumber,
-          debitAmount: data.totalAmount,
+          debitAmount: remainingAmount,
           creditAmount: 0,
           previousBalance,
           currentBalance,

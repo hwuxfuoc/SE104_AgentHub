@@ -28,25 +28,25 @@ function mapReceipt(r: any): PurchaseReceipt {
 }
 
 function mapOrder(o: any): SalesVoucher {
-  const lines: VoucherLine[] = (o.items ?? []).map((item: any) => ({
-    skuId: item.skuId ?? '',
-    productName: item.sku?.product?.name ?? item.skuId ?? '',
-    unit: item.sku?.unit ?? '',
+  const lines: VoucherLine[] = (o.items ?? o.lines ?? []).map((item: any) => ({
+    skuId: item.skuId ?? item.productId ?? '',
+    productName: item.sku?.product?.name ?? item.productName ?? item.skuId ?? '',
+    unit: item.unit ?? item.sku?.unit ?? '',
     quantity: item.quantity,
     unitPrice: item.unitPrice ?? item.unitCost ?? 0,
     amount: item.amount ?? 0,
   }));
-  const total = o.totalAmount ?? lines.reduce((s, l) => s + l.amount, 0);
+  const total = o.totalAmount ?? o.total ?? lines.reduce((s, l) => s + l.amount, 0);
   return {
     id: o.id,
-    code: o.code ?? o.id.slice(-8).toUpperCase(),
+    code: o.orderNumber ?? o.code ?? o.id.slice(-8).toUpperCase(),
     date: o.createdAt ?? '',
     dealerId: o.dealerId ?? '',
     dealerName: o.dealer?.name ?? o.dealerId ?? '',
     total,
     status: o.status ?? 'PENDING_APPROVAL',
-    paid: 0,
-    remaining: total,
+    paid: o.paidAmount ?? o.paid ?? 0,
+    remaining: total - (o.paidAmount ?? o.paid ?? 0),
     lines,
   };
 }
@@ -101,7 +101,7 @@ export function useCreatePurchaseReceipt() {
 export function useCreateSalesVoucher() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (body: { dealerId: string; warehouseId: string; items: Array<{ skuId: string; quantity: number }>; notes?: string }) => {
+    mutationFn: async (body: { dealerId: string; warehouseId: string; paidAmount: number; items: Array<{ skuId: string; quantity: number }>; notes?: string }) => {
       const raw = await api.post<any>('/sales-vouchers', body);
       return mapOrder(raw.data);
     },

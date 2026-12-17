@@ -184,6 +184,7 @@ model SalesOrder {
   dealer       Dealer     @relation(fields: [dealerId], references: [id])
   status       String     @default("DRAFT") // DRAFT, PENDING_APPROVAL, APPROVED, PROCESSING, SHIPPED, COMPLETED, CANCELLED
   totalAmount  Int        @default(0)
+  paidAmount   Int        @default(0) // Số tiền trả ngay khi giao hàng
   approvedById String?
   approvedBy   User?      @relation("ApprovedByUser", fields: [approvedById], references: [id])
   approvedAt   DateTime?

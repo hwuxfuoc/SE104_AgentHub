@@ -116,4 +116,34 @@ describe('P4 order, inventory and fulfillment workflow', () => {
       .set('Authorization', `Bearer ${token}`);
     expect(dispatch.status).toBe(400);
   });
+
+  it('carries a partial immediate payment from order creation through delivery into the invoice and ledger', async () => {
+    const receipt = await request(app).post('/api/v1/purchase-receipts')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ warehouseId, lines: [{ skuId, quantity: 1, unitCost: 320000 }] });
+    expect(receipt.status).toBe(201);
+    const invalid = await request(app).post('/api/v1/sales-orders')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ dealerId, warehouseId, paidAmount: 999999, items: [{ skuId, quantity: 1 }] });
+    expect(invalid.status).toBe(400);
+
+    const created = await request(app).post('/api/v1/sales-orders')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ dealerId, warehouseId, paidAmount: 100000, items: [{ skuId, quantity: 1 }] });
+    expect(created.status).toBe(201);
+    expect(created.body.data.paidAmount).toBe(100000);
+    const before = await prisma.dealer.findUniqueOrThrow({ where: { id: dealerId } });
+    const approval = await request(app).post(`/api/v1/sales-orders/${created.body.data.id}/approve`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(approval.status).toBe(200);
+    const shipmentId = approval.body.data.shipments[0].id;
+    expect((await request(app).post(`/api/v1/shipments/${shipmentId}/dispatch`).set('Authorization', `Bearer ${token}`)).status).toBe(200);
+    const delivery = await request(app).post(`/api/v1/shipments/${shipmentId}/deliver`).set('Authorization', `Bearer ${token}`);
+    expect(delivery.status).toBe(200);
+    const invoice = delivery.body.data.invoicing.invoice;
+    expect(invoice).toMatchObject({ totalAmount: 326400, paidAmount: 100000, remainingAmount: 226400, status: 'PARTIALLY_PAID' });
+    expect((await prisma.dealer.findUniqueOrThrow({ where: { id: dealerId } })).currentDebt).toBe(before.currentDebt + 226400);
+    const ledger = await prisma.debtLedger.findFirstOrThrow({ where: { referenceId: invoice.id } });
+    expect(ledger.debitAmount).toBe(226400);
+  });
 });

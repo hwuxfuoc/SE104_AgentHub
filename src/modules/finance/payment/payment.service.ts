@@ -53,7 +53,8 @@ export class PaymentService {
 
     // 3. Thực hiện giao dịch nguyên tử trong Database Transaction
     const result = await prisma.$transaction(async (tx) => {
-      // Re-fetch dealer inside transaction for isolation
+      // Serialize all receipts for this dealer before checking the current debt.
+      await tx.$queryRaw`SELECT "id" FROM "Dealer" WHERE "id" = ${data.dealerId} FOR UPDATE`;
       const freshDealer = await tx.dealer.findUnique({
         where: { id: data.dealerId },
       });
@@ -111,7 +112,7 @@ export class PaymentService {
         const allocationAmount = Math.min(remainingPayment, payableAmount);
 
         const newPaidAmount = invoice.paidAmount + allocationAmount;
-        const newRemainingAmount = invoice.totalAmount - newPaidAmount;
+        const newRemainingAmount = invoice.remainingAmount - allocationAmount;
         const newStatus = newRemainingAmount === 0 ? InvoiceStatus.PAID : InvoiceStatus.PARTIALLY_PAID;
 
         // Cập nhật hóa đơn

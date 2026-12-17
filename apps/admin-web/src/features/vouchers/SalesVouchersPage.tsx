@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { Card, PageHeader } from '@/components/ui/Card';
 import { DataTable, Pagination, type Column } from '@/components/ui/DataTable';
 import { Select } from '@/components/ui/Fields';
+import { MoneyInput } from '@/components/ui/MoneyInput';
 import { Overlay } from '@/components/ui/Overlay';
 import { useToast } from '@/components/ui/Toast';
 import { errorMessage } from '@/lib/api/errors';
@@ -26,6 +27,7 @@ export default function SalesVouchersPage() {
   const [selected, setSelected] = useState<SalesVoucher | null>(null);
   const [dealerId, setDealerId] = useState('');
   const [warehouseId, setWarehouseId] = useState('');
+  const [paidAmount, setPaidAmount] = useState<number | undefined>(0);
   const [lines, setLines] = useState<LineDraft[]>([newLine()]);
   const [formError, setFormError] = useState<string | null>(null);
   const { data, isLoading, error } = useSalesVouchers(page);
@@ -37,12 +39,13 @@ export default function SalesVouchersPage() {
   const writable = user?.role === 'ADMIN' || user?.role === 'SALES';
 
   const total = useMemo(() => lines.reduce((s, l) => s + lineAmount(l, products ?? [], 'sales'), 0), [lines, products]);
-  const newDebt = (debt?.currentDebt ?? 0) + total;
+  const newDebt = (debt?.currentDebt ?? 0) + total - (paidAmount ?? 0);
   const overLimit = !!debt && newDebt > debt.maxDebtAllowed;
 
   const open = (id = '') => {
     setDealerId(id);
     setWarehouseId('');
+    setPaidAmount(0);
     setLines([newLine()]);
     setFormError(null);
     setCreating(true);
@@ -61,10 +64,12 @@ export default function SalesVouchersPage() {
     if (!dealerId) return setFormError('Vui lòng chọn đại lý.');
     if (!warehouseId) return setFormError('Vui lòng chọn kho xuất hàng.');
     if (!lines.every((l) => l.skuId && l.quantity && l.quantity > 0)) return setFormError('Mỗi dòng cần chọn mặt hàng và số lượng lớn hơn 0.');
+    if (paidAmount === undefined || paidAmount < 0 || paidAmount > total) return setFormError('Số tiền trả ngay phải từ 0 đến tổng tiền phiếu.');
     try {
       const v = await create.mutateAsync({
         dealerId,
         warehouseId,
+        paidAmount,
         items: lines.map((l) => ({ skuId: l.skuId, quantity: l.quantity! })),
       });
       toast.success(`Lập phiếu xuất ${v.code} thành công · trạng thái: ${v.status}`);
@@ -86,7 +91,7 @@ export default function SalesVouchersPage() {
     <>
       <PageHeader
         title="Phiếu xuất hàng"
-        description="BM3 – Đơn giá xuất = đơn giá nhập × tỷ lệ (QĐ3). Phiếu xuất tạo ra yêu cầu chờ duyệt; thanh toán lập riêng qua BM5."
+        description="BM3 – Phiếu xuất tạo yêu cầu chờ duyệt; số tiền trả ngay được ghi nhận khi giao hàng."
         actions={writable && <Button icon={<Plus className="size-4" />} onClick={() => open()}>Lập phiếu xuất</Button>}
       />
       <Card>
@@ -100,7 +105,7 @@ export default function SalesVouchersPage() {
         variant="drawer"
         width="max-w-3xl"
         title="Lập phiếu xuất hàng"
-        description="Số lượng không vượt tồn kho; công nợ mới không vượt hạn mức (QĐ3). Thanh toán lập riêng."
+        description="Số lượng không vượt tồn kho; công nợ mới không vượt hạn mức (QĐ3)."
         footer={<><Button variant="secondary" onClick={() => setCreating(false)}>Hủy</Button><Button loading={create.isPending} onClick={submit}>Lưu phiếu xuất</Button></>}
       >
         <div className="space-y-5">
@@ -114,6 +119,7 @@ export default function SalesVouchersPage() {
             {warehouses?.filter((w) => w.isActive).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
           </Select>
           <LinesEditor mode="sales" lines={lines} onChange={setLines} products={products ?? []} />
+          <MoneyInput label="Số tiền trả ngay khi giao hàng" value={paidAmount} onValueChange={setPaidAmount} />
           {debt && (
             <div className="grid gap-4 rounded-xl bg-surface-2 p-4 sm:grid-cols-2">
               <div className="space-y-1 text-sm">
@@ -124,7 +130,7 @@ export default function SalesVouchersPage() {
               </div>
             </div>
           )}
-          {overLimit && <p className="rounded-xl bg-warning-soft px-3 py-2.5 text-sm text-warning">Công nợ sau phiếu vượt hạn mức — hệ thống sẽ từ chối khi lưu (QĐ3).</p>}
+          {overLimit && <p className="rounded-xl bg-warning-soft px-3 py-2.5 text-sm text-warning">Công nợ dự kiến vượt hạn mức — hệ thống sẽ từ chối khi duyệt (QĐ3).</p>}
         </div>
       </Overlay>
 
@@ -133,7 +139,7 @@ export default function SalesVouchersPage() {
           title={`Phiếu xuất ${selected.code}`}
           subtitle={`${selected.dealerName} · ${formatDate(selected.date)} · ${selected.status}`}
           lines={selected.lines}
-          summary={[['Tổng tiền', selected.total]]}
+          summary={[['Tổng tiền', selected.total], ['Trả ngay', selected.paid], ['Còn lại', selected.remaining]]}
           onClose={() => setSelected(null)}
         />
       )}

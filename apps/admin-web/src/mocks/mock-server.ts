@@ -543,7 +543,9 @@ on('GET', '/sales-vouchers', (c) => {
 });
 on('POST', '/sales-vouchers', (c) => {
   const e = need(c, 'ADMIN', 'SALES'); if (e) return e;
-  const { dealerId, lines: rows = [], paid = 0 } = c.body ?? {};
+  const { dealerId } = c.body ?? {};
+  const rows = (c.body?.items ?? c.body?.lines ?? []).map((row: any) => ({ productId: row.skuId ?? row.productId, quantity: row.quantity }));
+  const paid = c.body?.paidAmount ?? c.body?.paid ?? 0;
   const d = getDealer(dealerId);
   if (!d || d.status !== 'ACTIVE') return fail(422, 'VALIDATION_ERROR', 'Đại lý không tồn tại hoặc đã ngưng hoạt động');
   if (!rows.length) return fail(400, 'VALIDATION_ERROR', 'Phiếu xuất cần ít nhất một dòng hàng');
