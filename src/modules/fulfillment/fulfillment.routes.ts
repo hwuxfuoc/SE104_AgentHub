@@ -60,6 +60,7 @@ router.get(['/sales-orders', '/sales-vouchers'], requireRoles(UserRole.ADMIN, Us
 router.post(['/sales-orders', '/sales-vouchers'], requireRoles(UserRole.ADMIN, UserRole.SALES, UserRole.DEALER), asyncRoute(async (req, res) => {
   const input = orderSchema.parse(req.body);
   if (req.user!.role === UserRole.DEALER && req.user!.dealerId !== input.dealerId) throw new ForbiddenError('Đại lý chỉ được tạo đơn cho chính mình');
+  if (req.user!.role === UserRole.DEALER && input.paidAmount > 0) throw new ForbiddenError('Chỉ nhân viên được ghi nhận số tiền trả ngay');
   const order = await FulfillmentService.createOrder(input, req.user!.id);
   res.status(201).json({ success: true, data: order });
 }));

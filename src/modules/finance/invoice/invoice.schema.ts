@@ -4,7 +4,7 @@ export const createInvoiceSchema = z.object({
   dealerId: z.string().min(1, 'dealerId is required'),
   salesOrderId: z.string().optional(),
   totalAmount: z.number().int().positive('Tổng tiền hóa đơn phải là số nguyên dương (> 0)'),
-  paidAmount: z.number().int().min(0).optional(),
+  paidAmount: z.number().int().nonnegative().optional(),
   issueDate: z.string().datetime().optional().or(z.date().optional()),
   dueDate: z.string().datetime().optional().or(z.date().optional()),
   notes: z.string().max(500, 'Ghi chú tối đa 500 ký tự').optional(),

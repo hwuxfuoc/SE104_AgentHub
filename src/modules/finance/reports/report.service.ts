@@ -56,20 +56,28 @@ export interface DebtReportResult {
   rows: DebtReportRow[];
 }
 
+/** Vietnam time (UTC+7), using a half-open interval to include the final millisecond. */
+function vietnamMonthBounds(month: number, year: number) {
+  const offsetMs = 7 * 60 * 60 * 1000;
+  return {
+    startDate: new Date(Date.UTC(year, month - 1, 1) - offsetMs),
+    endDate: new Date(Date.UTC(year, month, 1) - offsetMs),
+  };
+}
+
 export class ReportService {
   /**
    * BM6.1: Lập báo cáo doanh số theo tháng
    */
   public static async getSalesReport(month: number, year: number): Promise<SalesReportResult> {
-    const startDate = new Date(Date.UTC(year, month - 1, 1, 0, 0, 0, 0));
-    const endDate = new Date(Date.UTC(year, month, 0, 23, 59, 59, 999));
+    const { startDate, endDate } = vietnamMonthBounds(month, year);
 
     // Lấy tất cả các hóa đơn (phiếu xuất) trong tháng
     const invoices = await prisma.invoice.findMany({
       where: {
         issueDate: {
           gte: startDate,
-          lte: endDate,
+          lt: endDate,
         },
         status: { not: 'CANCELLED' },
       },
@@ -157,8 +165,7 @@ export class ReportService {
    * BM6.2: Lập báo cáo công nợ đại lý theo tháng
    */
   public static async getDebtReport(month: number, year: number): Promise<DebtReportResult> {
-    const startDate = new Date(Date.UTC(year, month - 1, 1, 0, 0, 0, 0));
-    const endDate = new Date(Date.UTC(year, month, 0, 23, 59, 59, 999));
+    const { startDate, endDate } = vietnamMonthBounds(month, year);
 
     // Lấy tất cả đại lý
     const dealers = await prisma.dealer.findMany({
@@ -194,7 +201,7 @@ export class ReportService {
           dealerId: dealer.id,
           createdAt: {
             gte: startDate,
-            lte: endDate,
+            lt: endDate,
           },
         },
       });

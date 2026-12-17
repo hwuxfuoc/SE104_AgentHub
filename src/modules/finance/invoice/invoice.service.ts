@@ -13,6 +13,11 @@ export class InvoiceService {
    */
   public static async createInvoice(data: CreateInvoiceInput, createdBy?: CurrentActor | string | null) {
     const actor = typeof createdBy === 'string' ? { id: createdBy, role: null } : createdBy;
+    const paidAmount = data.paidAmount ?? 0;
+    if (!Number.isSafeInteger(paidAmount) || paidAmount < 0 || paidAmount > data.totalAmount) {
+      throw new ValidationError('Số tiền trả ngay phải là số nguyên từ 0 đến tổng hóa đơn');
+    }
+    const remainingAmount = data.totalAmount - paidAmount;
     const dealer = await prisma.dealer.findUnique({
       where: { id: data.dealerId },
       include: {
@@ -27,12 +32,6 @@ export class InvoiceService {
     if (dealer.status !== 'ACTIVE') {
       throw new ValidationError(`Đại lý đang ở trạng thái ${dealer.status}, không thể phát sinh hóa đơn mới.`);
     }
-
-    const paidAmount = data.paidAmount ?? 0;
-    if (paidAmount > data.totalAmount) {
-      throw new ValidationError('Số tiền đã thanh toán không được vượt quá tổng hóa đơn.');
-    }
-    const remainingAmount = data.totalAmount - paidAmount;
 
     // Kiểm tra quy định QĐ3: Hạn mức nợ tối đa
     const maxDebtAllowed = await BusinessRulesService.getQD3DebtLimit(dealer.tier);
@@ -91,11 +90,7 @@ export class InvoiceService {
           totalAmount: data.totalAmount,
           paidAmount,
           remainingAmount,
-          status: remainingAmount === 0
-            ? InvoiceStatus.PAID
-            : paidAmount > 0
-              ? InvoiceStatus.PARTIALLY_PAID
-              : InvoiceStatus.UNPAID,
+          status: remainingAmount === 0 ? InvoiceStatus.PAID : paidAmount > 0 ? InvoiceStatus.PARTIALLY_PAID : InvoiceStatus.UNPAID,
           issueDate,
           dueDate,
           notes: data.notes || `Hóa đơn xuất hàng ${invoiceNumber}`,
