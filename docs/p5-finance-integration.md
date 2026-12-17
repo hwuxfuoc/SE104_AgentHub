@@ -25,7 +25,7 @@ Khi duyệt, P4 kiểm tra QĐ3 dựa trên `currentDebt + các đơn đã duy�
 - `Dealer.currentDebt` và `DebtLedger.debitAmount` chỉ tăng bằng `remainingAmount`. Đơn trả hết vẫn tạo hóa đơn và dòng sổ với phát sinh nợ bằng 0.
 - Tiền trả ngay là thông tin trên chứng từ xuất/hóa đơn, **không tự tạo bản ghi Payment/BM5 hoặc allocation**. Các phiếu thu BM5 sau đó phân bổ vào số dư hóa đơn còn lại.
 
-Ví dụ: hóa đơn 1.000.000đ, trả ngay 400.000đ làm nợ tăng 600.000đ. Giao lại cùng đơn sử dụng hóa đơn đã có, không tạo thêm hóa đơn hoặc phát sinh nợ lần nữa. Migration `202612170001_order_paid_amount` thêm trường đơn với mặc định 0 và ràng buộc không vượt tổng.
+Ví dụ: hóa đơn 1.000.000đ, trả ngay 400.000đ làm nợ tăng 600.000đ. Giao lại cùng đơn sử dụng hóa đơn đã có, không tạo thêm hóa đơn hoặc phát sinh nợ lần nữa. Migration `202612140001_sales_order_payment` thêm các trường thanh toán, ngày lập và ràng buộc phần đã trả cộng phần còn lại bằng tổng đơn.
 
 Việc xác nhận giao của P4 và tạo hóa đơn diễn ra theo các bước riêng, không phải một transaction xuyên suốt; nếu bước tài chính thất bại, endpoint giao có thể được gọi lại. Giá trị trả ngay được ghi nhận khi giao, do người vận hành chịu trách nhiệm xác nhận thực tế. Hiện chưa có cơ chế tách riêng trạng thái xác nhận đã thu tiền, phương thức thu hoặc hoàn tiền mặt.
 

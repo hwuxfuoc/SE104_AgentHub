@@ -45,7 +45,7 @@ export class InvoiceService {
           dealerId: dealer.id,
           tierName: dealer.tier.name,
           currentDebt: dealer.currentDebt,
-          invoiceAmount: data.totalAmount,
+          invoiceAmount: remainingAmount,
           expectedDebt: expectedDebtAfterInvoice,
           maxDebtAllowed,
           excessAmount: expectedDebtAfterInvoice - maxDebtAllowed,
@@ -69,7 +69,7 @@ export class InvoiceService {
         throw new BusinessRuleViolationError(
           'QD3',
           `Vượt hạn mức nợ cho phép trong giao dịch đồng thời.`,
-          { currentDebt: freshDealer.currentDebt, invoiceAmount: data.totalAmount, maxDebtAllowed: freshMaxDebtAllowed }
+          { currentDebt: freshDealer.currentDebt, invoiceAmount: remainingAmount, maxDebtAllowed: freshMaxDebtAllowed }
         );
       }
 

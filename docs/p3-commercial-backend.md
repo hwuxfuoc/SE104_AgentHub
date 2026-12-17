@@ -71,7 +71,7 @@ Body mẫu khi tạo:
 
 Mã đại lý do server sinh dạng `DL0001`, không nhận `code` trong POST/PATCH; mã cũ giữ nguyên khi nâng cấp. Ngày tiếp nhận mặc định thời điểm tạo, nếu gửi thì dùng ISO 8601 có timezone; response trả UTC. Email có thể bỏ qua khi tạo. `status` mặc định `ACTIVE`, hỗ trợ `INACTIVE`, `SUSPENDED`. PATCH phải có ít nhất một field, field ngoài contract bị từ chối. Sequence bảo đảm mã không trùng khi tiếp nhận đồng thời, có thể có khoảng trống sau giao dịch thất bại; hết dải bốn chữ số trả 409 `DEALER_CODE_EXHAUSTED`.
 
-GET danh sách nhận `page` (mặc định 1), `limit` (20, tối đa 100), `search` (name/code/phone/email), `districtId`, `tierId`, `status`, `sortBy` (name/code/receivedDate/createdAt/currentDebt), `sortOrder` (asc/desc). Mặc định sắp createdAt giảm dần, dùng id để ổn định thứ tự khi bằng nhau. Search dùng phép contains của PostgreSQL, phân biệt hoa/thường và không chuẩn hóa dấu tiếng Việt.
+GET danh sách nhận `page` (mặc định 1), `limit` (20, tối đa 100), `search` (name/code/phone/email), `districtId`, `tierId`, `status`, `sortBy` (name/code/receivedDate/createdAt/currentDebt), `sortOrder` (asc/desc). Mặc định sắp createdAt giảm dần, dùng id để ổn định thứ tự khi bằng nhau. Search dùng contains không phân biệt hoa/thường, không bỏ dấu tiếng Việt.
 
 Response thành công: `{ success: true, data: ... }`; danh sách thêm `pagination: { total, page, limit, totalPages }`. Hồ sơ kèm `district`, `tier`, `currentDebt` nguyên đồng do P5 quản lý. Không tạo tài khoản đăng nhập cho đại lý trong endpoint BM1.
 
@@ -133,3 +133,28 @@ Tham khảo [PostgreSQL row locks](https://www.postgresql.org/docs/18/explicit-l
 - Danh mục ngừng hoạt động được giữ để đọc chứng từ cũ nhưng không dùng cho phiếu nhập/đơn mới. Đổi tên cùng bản ghi đơn vị vẫn giữ tên đã chụp trên chứng từ cũ.
 - QĐ3 của P5 đồng bộ hạn mức với `DealerTier.maxDebt`, có xác nhận khi giảm hạn mức. P3 dùng tỷ lệ hiện hành để tính giá xuất cho bảng giá và đơn mới; không sửa giá của đơn cũ. `getEffectivePrice(skuId, at, tx)` dùng `at` chọn giá nhập, còn tỷ lệ là quy định hiện hành. Muốn xem giá giao dịch cũ phải đọc chi tiết chứng từ; `activeOnly=false` dành cho nhân viên xem các bản giá đã lưu.
 - Các màn hình P1/P2 cần dùng contract trên. Việc sửa toàn bộ form Admin, lỗi build Dealer Portal và deploy được thực hiện ở bước tiếp theo, không nằm trong đợt đồng bộ backend này.
+
+## Hoàn thiện P3 theo báo cáo chung ngày 09/12/2026
+
+Đối chiếu `Nhom1QLCĐL.docx`, mục 2.2.1 (BM1), 2.2.7 (QĐ7), 4.2 (QUAN/LOAIDAILY). Giới hạn phạm vi thay đổi:
+
+| Yêu cầu báo cáo | Thực hiện |
+| --- | --- |
+| BM1 không bắt buộc email | Chấp nhận bỏ qua email khi tạo hoặc chuỗi rỗng khi tạo/sửa, khớp form Admin hiện tại |
+| Sửa hồ sơ, bước 5: kiểm tra nợ khi đổi loại | Khóa hồ sơ và loại đích trong giao dịch; nợ vượt `DealerTier.maxDebt` trả 422 `RULE_VIOLATION_QD3`, không lưu thay đổi |
+| Giữ hồ sơ cũ và danh mục ngừng sử dụng | Sửa liên hệ với quận/loại giữ nguyên không kích hoạt lại kiểm tra tiếp nhận; tạo mới/đổi liên kết vẫn kiểm tra hoạt động |
+| QĐ1/QĐ7 thay đổi số loại đại lý, LOAIDAILY có trạng thái | Bổ sung API quản lý loại dành cho Admin; thêm/kích hoạt kiểm tra giới hạn, xóa chỉ khi chưa có đại lý tham chiếu |
+| Danh mục 20 quận, QĐ7 không đổi số quận | Giữ `/districts` chỉ đọc, không thêm API ghi quận |
+
+Không bổ sung bảng hoặc migration trong đợt này. Khuyến mãi, luồng phiếu và deploy không được mở rộng. Schema triển khai của repo vẫn có Product/SKU/Pricing và các module mở rộng đã có; phần này không tuyên bố toàn bộ schema repo trùng từng bảng với lược đồ trong báo cáo.
+
+### API loại đại lý cho P2
+
+- `GET /dealer-tiers`: giữ response `{success,data}` với toàn bộ loại hoạt động để form cũ không phải sửa. Tùy chọn `search`, `includeInactive=true` (nhân viên), `page`, `limit`, `sortBy=name|createdAt`, `sortOrder=asc|desc`. Khi truyền page/limit mới thêm pagination. Dealer không xem loại ngừng hoạt động dù yêu cầu includeInactive.
+- `GET /dealer-tiers/{id}`: chi tiết loại; Dealer chỉ thấy loại hoạt động.
+- `POST /dealer-tiers` (Admin): `{name,maxDebt,isActive?}`. Hạn mức là số nguyên không âm, mặc định trạng thái hoạt động. Cần tăng `QD1.maxDealerTypes` qua API quy định trước khi thêm vượt giới hạn.
+- `PATCH /dealer-tiers/{id}` (Admin): sửa tên hoặc trạng thái. Muốn thay đổi hạn mức đã có phải dùng `/business-rules/QD3` của P5 để giữ bước xác nhận giảm hạn mức; endpoint này trả 409 `USE_QD3_FOR_DEBT_LIMIT` nếu gửi hạn mức khác.
+- `DELETE /dealer-tiers/{id}` (Admin): 204 nếu chưa có liên kết; 409 `REFERENCE_IN_USE` nếu đang được đại lý dùng. Khi cần giữ dữ liệu cũ thì dùng trạng thái ngừng hoạt động.
+- Thêm/đổi tên/xóa loại đồng bộ `QD3.tierDebtLimits` và metadata trong cùng giao dịch để tương thích API quy định P5 hiện tại. `DealerTier.maxDebt` vẫn là nguồn đọc hạn mức của nghiệp vụ tài chính. Dùng chung khóa guard với cập nhật QĐ1/QĐ3 để tránh hai thao tác API đồng thời tạo cấu hình lệch nhau.
+
+Frontend quản lý loại thuộc P2; P3 bàn giao endpoint và OpenAPI, không tạo thêm màn hình trong đợt này.

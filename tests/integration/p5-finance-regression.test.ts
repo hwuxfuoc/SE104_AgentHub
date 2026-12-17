@@ -25,7 +25,7 @@ describe('P5 finance regression', () => {
     const d = await dealer();
     for (const [paid, remaining, status] of [[0, 1000, 'UNPAID'], [400, 600, 'PARTIALLY_PAID'], [1000, 0, 'PAID']] as const) {
       const order = await prisma.salesOrder.create({ data: {
-        orderNumber: `P5-${randomUUID()}`, dealerId: d.id, totalAmount: 1000, paidAmount: paid,
+        orderNumber: `P5-${randomUUID()}`, dealerId: d.id, totalAmount: 1000, paidAmount: paid, remainingAmount: remaining,
       } });
       const result = await OrderIntegrationService.processShipmentDeliveryToInvoice({ salesOrderId: order.id });
       expect(result.alreadyExists).toBe(false);

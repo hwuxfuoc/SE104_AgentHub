@@ -40,13 +40,13 @@ function mapOrder(o: any): SalesVoucher {
   return {
     id: o.id,
     code: o.orderNumber ?? o.code ?? o.id.slice(-8).toUpperCase(),
-    date: o.createdAt ?? '',
+    date: o.issueDate ?? o.createdAt ?? '',
     dealerId: o.dealerId ?? '',
     dealerName: o.dealer?.name ?? o.dealerId ?? '',
     total,
     status: o.status ?? 'PENDING_APPROVAL',
     paid: o.paidAmount ?? o.paid ?? 0,
-    remaining: total - (o.paidAmount ?? o.paid ?? 0),
+    remaining: o.remainingAmount ?? (total - (o.paidAmount ?? o.paid ?? 0)),
     lines,
   };
 }

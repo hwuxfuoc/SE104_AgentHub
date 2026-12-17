@@ -267,7 +267,9 @@ export class FulfillmentService {
       }
       const totalAmount = items.reduce((sum, item) => sum + item.amount, 0);
       if (!Number.isSafeInteger(totalAmount) || totalAmount <= 0 || totalAmount > MAX_DB_INT) throw new ValidationError('Tổng đơn hàng vượt giới hạn lưu trữ');
-      if (input.paidAmount > totalAmount) throw new ValidationError('Số tiền trả ngay không được vượt tổng đơn hàng');
+      const paidAmount = input.paidAmount ?? 0;
+      if (paidAmount > totalAmount) throw new ValidationError('Số tiền trả không được vượt quá tổng giá trị đơn hàng');
+      const remainingAmount = totalAmount - paidAmount;
       return tx.salesOrder.create({
         data: {
           lastUpdatedById: userId,
@@ -279,7 +281,9 @@ export class FulfillmentService {
           warehouseId: input.warehouseId,
           status: 'PENDING_APPROVAL',
           totalAmount,
-          paidAmount: input.paidAmount,
+          paidAmount,
+          remainingAmount,
+          issueDate: input.issueDate ? new Date(input.issueDate) : new Date(),
           notes: input.notes,
           createdById: userId,
           items: { create: items },
@@ -310,13 +314,13 @@ export class FulfillmentService {
       if (!Number.isSafeInteger(maxDebt) || maxDebt < 0) throw new ValidationError('Cấu hình hạn mức nợ QĐ3 không hợp lệ');
       const committed = await tx.salesOrder.aggregate({
         where: { dealerId: dealer.id, status: { in: ['APPROVED', 'PROCESSING', 'SHIPPED'] }, id: { not: id } },
-        _sum: { totalAmount: true, paidAmount: true },
+        _sum: { remainingAmount: true },
       });
-      const committedDebt = (committed._sum.totalAmount ?? 0) - (committed._sum.paidAmount ?? 0);
-      const expectedDebt = dealer.currentDebt + committedDebt + fresh.totalAmount - fresh.paidAmount;
+      const pendingApprovedOrders = committed._sum.remainingAmount ?? 0;
+      const expectedDebt = dealer.currentDebt + pendingApprovedOrders + fresh.remainingAmount;
       if (expectedDebt > maxDebt) {
         throw new BusinessRuleViolationError('QD3', 'Đơn hàng vượt hạn mức nợ sau khi tính các đơn đã duyệt chưa lập hóa đơn', {
-          currentDebt: dealer.currentDebt, pendingApprovedOrders: committedDebt, orderAmount: fresh.totalAmount, paidAmount: fresh.paidAmount, maxDebtAllowed: maxDebt,
+          currentDebt: dealer.currentDebt, pendingApprovedOrders, orderAmount: fresh.remainingAmount, maxDebtAllowed: maxDebt,
         });
       }
 
@@ -464,7 +468,13 @@ export class FulfillmentService {
         lastUpdateDetails: JSON.stringify({ shipmentId: id, invoiceId: invoicing.invoice?.id ?? null }), lastUpdatedAt: new Date(),
       },
     });
-    return { shipment, invoicing };
+    return {
+      shipment,
+      salesOrderId: shipment.salesOrderId,
+      shipmentId: shipment.id,
+      status: shipment.status,
+      invoicing,
+    };
   }
 
   static async createReturn(input: ReturnInput, userId: string) {

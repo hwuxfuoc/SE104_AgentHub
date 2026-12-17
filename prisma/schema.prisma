@@ -185,6 +185,8 @@ model SalesOrder {
   status       String     @default("DRAFT") // DRAFT, PENDING_APPROVAL, APPROVED, PROCESSING, SHIPPED, COMPLETED, CANCELLED
   totalAmount  Int        @default(0)
   paidAmount   Int        @default(0) // Số tiền trả ngay khi giao hàng
+  remainingAmount Int     @default(0)
+  issueDate    DateTime   @default(now())
   approvedById String?
   approvedBy   User?      @relation("ApprovedByUser", fields: [approvedById], references: [id])
   approvedAt   DateTime?

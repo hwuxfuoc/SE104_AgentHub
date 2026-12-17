@@ -18,7 +18,7 @@ export class OrderIntegrationService {
       throw new NotFoundError('Đơn hàng', salesOrderId);
     }
 
-    return await CreditService.checkCreditLimit(order.dealerId, order.totalAmount - order.paidAmount);
+    return await CreditService.checkCreditLimit(order.dealerId, order.remainingAmount);
   }
 
   /**
@@ -63,6 +63,7 @@ export class OrderIntegrationService {
           salesOrderId: order.id,
           totalAmount: order.totalAmount,
           paidAmount: order.paidAmount,
+          issueDate: order.issueDate,
           invoiceNumber: params.invoiceNumber,
           notes: params.notes || `Xuất hóa đơn tự động từ đơn hàng ${order.orderNumber}`,
         },
