@@ -280,13 +280,36 @@ export interface PurchaseReceipt {
 
 export interface SalesVoucher {
   id: string;
-  code: string;         // id slice (đơn hàng không có receiptNumber)
-  date: string;         // createdAt
+  code: string;
+  date: string;
   dealerId: string;
   dealerName: string;
-  total: number;        // totalAmount
+  total: number;
   status: string;
   paid: number;
   remaining: number;
+  shipmentId?: string;
+  shipmentStatus?: string;
   lines: VoucherLine[];
+}
+
+export interface CatalogProduct {
+  id: string;
+  code: string;
+  name: string;
+  categoryId?: string | null;
+  isActive: boolean;
+}
+
+export interface CatalogUnit {
+  id: string;
+  code: string;
+  name: string;
+  isActive: boolean;
+}
+
+export interface CatalogCategory {
+  id: string;
+  code: string;
+  name: string;
 }

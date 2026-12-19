@@ -18,6 +18,7 @@ interface FieldDef {
   key: string;
   label: string;
   suffix?: string;
+  readOnly?: boolean;
   /** hiển thị / nhập theo đơn vị khác với lưu trữ (vd. 1.02 ↔ 102%) */
   toUi?: (v: number) => number;
   fromUi?: (v: number) => number;
@@ -30,7 +31,7 @@ function fieldsFor(rule: BusinessRule): FieldDef[] {
     case 'QD1':
       return [
         { key: 'maxDealerTypes', label: 'Số loại đại lý tối đa' },
-        { key: 'totalDistricts', label: 'Số quận' },
+        { key: 'totalDistricts', label: 'Số quận', readOnly: true },
         { key: 'maxDealersPerDistrict', label: 'Số đại lý tối đa mỗi quận' },
       ];
     case 'QD2':
@@ -154,20 +155,22 @@ function RuleEditor({ rule, onClose }: { rule: BusinessRule; onClose: () => void
   const toast = useToast();
   const update = useUpdateRule();
   const fields = fieldsFor(rule);
-  const [draft, setDraft] = useState<Record<string, string>>(() => Object.fromEntries(fields.map((f) => [f.key, String(read(rule, f))])));
+  const editableFields = fields.filter((f) => !f.readOnly);
+  const [draft, setDraft] = useState<Record<string, string>>(() => Object.fromEntries(editableFields.map((f) => [f.key, String(read(rule, f))])));
   const [reason, setReason] = useState('');
   const [step, setStep] = useState<'edit' | 'review'>('edit');
   const [serverError, setServerError] = useState<string | null>(null);
-  const errs = validate(fields, draft);
-  const changed = fields.filter((f) => Number(draft[f.key]) !== read(rule, f));
+  const errs = validate(editableFields, draft);
+  const changed = editableFields.filter((f) => Number(draft[f.key]) !== read(rule, f));
   const lowered = changed.filter((f) => f.key.startsWith('tier:') && Number(draft[f.key]) < read(rule, f));
+  const readOnlyFields = fields.filter((f) => f.readOnly);
 
   const save = async () => {
     setServerError(null);
     try {
       await update.mutateAsync({
         code: rule.code,
-        value: build(rule, fields, draft),
+        value: build(rule, editableFields, draft),
         changeReason: reason.trim() || undefined,
         confirmDebtLimitReduction: lowered.length > 0,
       });
@@ -202,7 +205,16 @@ function RuleEditor({ rule, onClose }: { rule: BusinessRule; onClose: () => void
       {step === 'edit' ? (
         <div className="space-y-4">
           {serverError && <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2.5 text-sm text-danger">{serverError}</p>}
-          {fields.map((f) => (
+          {readOnlyFields.map((f) => (
+            <div key={f.key} className="flex flex-col gap-1.5">
+              <span className="text-xs font-medium text-muted">{f.label}</span>
+              <div className="flex h-10 items-center rounded-xl border border-line bg-surface-2 px-3 text-sm text-muted">
+                {fmt(f, read(rule, f))}
+                <span className="ml-2 text-xs text-muted/60">(chỉ xem — do hệ thống quản lý)</span>
+              </div>
+            </div>
+          ))}
+          {editableFields.map((f) => (
             <Input key={f.key} label={f.label} inputMode="decimal" value={draft[f.key]} error={draft[f.key] !== String(read(rule, f)) ? errs[f.key] : undefined} onChange={(e) => setDraft((d) => ({ ...d, [f.key]: e.target.value }))} leading={f.suffix ? <span className="text-xs">{f.suffix}</span> : undefined} />
           ))}
           <Textarea label="Lý do thay đổi" placeholder="Không bắt buộc, lưu cùng lần cập nhật gần nhất" value={reason} onChange={(e) => setReason(e.target.value)} />

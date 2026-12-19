@@ -4,7 +4,7 @@ import { useAuth } from '@/auth/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { Card, PageHeader } from '@/components/ui/Card';
 import { DataTable, Pagination, type Column } from '@/components/ui/DataTable';
-import { Select } from '@/components/ui/Fields';
+import { Input, Select } from '@/components/ui/Fields';
 import { Overlay } from '@/components/ui/Overlay';
 import { useToast } from '@/components/ui/Toast';
 import { errorMessage } from '@/lib/api/errors';
@@ -22,6 +22,7 @@ export default function PurchaseReceiptsPage() {
   const [creating, setCreating] = useState(false);
   const [selected, setSelected] = useState<PurchaseReceipt | null>(null);
   const [warehouseId, setWarehouseId] = useState('');
+  const [receivedAt, setReceivedAt] = useState(() => new Date().toISOString().slice(0, 10));
   const [lines, setLines] = useState<LineDraft[]>([newLine()]);
   const [formError, setFormError] = useState<string | null>(null);
   const { data, isLoading, error } = usePurchaseReceipts(page);
@@ -32,6 +33,7 @@ export default function PurchaseReceiptsPage() {
 
   const open = () => {
     setWarehouseId('');
+    setReceivedAt(new Date().toISOString().slice(0, 10));
     setLines([newLine()]);
     setFormError(null);
     setCreating(true);
@@ -45,6 +47,7 @@ export default function PurchaseReceiptsPage() {
     try {
       const r = await create.mutateAsync({
         warehouseId,
+        receivedAt: receivedAt || undefined,
         lines: lines.map((l) => ({ skuId: l.skuId, quantity: l.quantity!, unitCost: l.unitPrice! })),
       });
       toast.success(`Lập phiếu nhập ${r.code} thành công · tồn kho đã được cộng thêm`);
@@ -84,11 +87,12 @@ export default function PurchaseReceiptsPage() {
         footer={<><Button variant="secondary" onClick={() => setCreating(false)}>Hủy</Button><Button loading={create.isPending} onClick={submit}>Lưu phiếu nhập</Button></>}
       >
         {formError && <p role="alert" className="mb-4 rounded-xl bg-danger-soft px-3 py-2.5 text-sm text-danger">{formError}</p>}
-        <div className="mb-4">
+        <div className="mb-4 space-y-4">
           <Select label="Kho nhận hàng" required value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)}>
             <option value="">Chọn kho…</option>
             {warehouses?.filter((w) => w.isActive).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
           </Select>
+          <Input type="date" label="Ngày lập phiếu" value={receivedAt} onChange={(e) => setReceivedAt(e.target.value)} />
         </div>
         <LinesEditor mode="purchase" lines={lines} onChange={setLines} products={products ?? []} />
       </Overlay>

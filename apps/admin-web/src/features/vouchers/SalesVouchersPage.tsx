@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Plus } from 'lucide-react';
+import { CheckCircle, Package, Plus, Truck } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { Card, PageHeader } from '@/components/ui/Card';
@@ -13,7 +13,7 @@ import { errorMessage } from '@/lib/api/errors';
 import type { SalesVoucher } from '@/lib/api/types';
 import { formatDate, formatVnd } from '@/lib/format';
 import { useDealerDebt, useDealers } from '@/features/dealers/api';
-import { useCreateSalesVoucher, useProducts, useSalesVouchers, useWarehouses } from './api';
+import { useApproveSalesOrder, useCreateSalesVoucher, useDeliverShipment, useDispatchShipment, useProducts, useSalesVouchers, useWarehouses } from './api';
 import { LinesEditor, lineAmount, newLine, type LineDraft } from './LinesEditor';
 import { VoucherDetail } from './VoucherDetail';
 
@@ -36,7 +36,11 @@ export default function SalesVouchersPage() {
   const { data: dealers } = useDealers({ limit: 100, sortBy: 'name', sortOrder: 'asc' });
   const { data: debt } = useDealerDebt(dealerId || undefined);
   const create = useCreateSalesVoucher();
+  const approve = useApproveSalesOrder();
+  const dispatch = useDispatchShipment();
+  const deliver = useDeliverShipment();
   const writable = user?.role === 'ADMIN' || user?.role === 'SALES';
+  const warehouseWritable = user?.role === 'ADMIN' || user?.role === 'WAREHOUSE';
 
   const total = useMemo(() => lines.reduce((s, l) => s + lineAmount(l, products ?? [], 'sales'), 0), [lines, products]);
   const newDebt = (debt?.currentDebt ?? 0) + total - (paidAmount ?? 0);
@@ -79,12 +83,47 @@ export default function SalesVouchersPage() {
     }
   };
 
+  const statusLabel: Record<string, string> = {
+    PENDING_APPROVAL: 'Chờ duyệt',
+    APPROVED: 'Đã duyệt',
+    COMPLETED: 'Hoàn tất',
+    CANCELLED: 'Đã hủy',
+  };
+
   const columns: Column<SalesVoucher>[] = [
     { key: 'code', header: 'Số phiếu', cell: (v) => <span className="font-mono text-xs font-semibold">{v.code}</span> },
     { key: 'date', header: 'Ngày lập', cell: (v) => formatDate(v.date) },
     { key: 'dealer', header: 'Đại lý', cell: (v) => <span className="font-medium">{v.dealerName}</span> },
-    { key: 'status', header: 'Trạng thái', cell: (v) => <span className="text-muted text-xs">{v.status}</span> },
+    { key: 'status', header: 'Trạng thái', cell: (v) => <span className="text-muted text-xs">{statusLabel[v.status] ?? v.status}</span> },
     { key: 'total', header: 'Tổng tiền', align: 'right', cell: (v) => <b className="tabular">{formatVnd(v.total)}</b> },
+    {
+      key: 'actions', header: '', align: 'right',
+      cell: (v) => (
+        <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+          {v.status === 'PENDING_APPROVAL' && writable && (
+            <Button size="sm" variant="secondary" icon={<CheckCircle className="size-3.5" />}
+              loading={approve.isPending && approve.variables === v.id}
+              onClick={() => approve.mutate(v.id, { onError: (e) => toast.error(errorMessage(e)) })}>
+              Duyệt đơn
+            </Button>
+          )}
+          {v.status === 'APPROVED' && v.shipmentStatus === 'PENDING_DISPATCH' && warehouseWritable && (
+            <Button size="sm" variant="secondary" icon={<Package className="size-3.5" />}
+              loading={dispatch.isPending && dispatch.variables === v.shipmentId}
+              onClick={() => v.shipmentId && dispatch.mutate(v.shipmentId, { onError: (e) => toast.error(errorMessage(e)) })}>
+              Xuất kho
+            </Button>
+          )}
+          {v.shipmentStatus === 'SHIPPED' && warehouseWritable && (
+            <Button size="sm" variant="secondary" icon={<Truck className="size-3.5" />}
+              loading={deliver.isPending && deliver.variables === v.shipmentId}
+              onClick={() => v.shipmentId && deliver.mutate(v.shipmentId, { onError: (e) => toast.error(errorMessage(e)) })}>
+              Giao hàng
+            </Button>
+          )}
+        </div>
+      ),
+    },
   ];
 
   return (

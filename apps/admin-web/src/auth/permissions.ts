@@ -21,7 +21,9 @@ export type Feature =
   | 'reports.sales'
   | 'reports.debt'
   | 'rules'
-  | 'rules.write';
+  | 'rules.write'
+  | 'catalog'
+  | 'catalog.write';
 
 /** Ma trận quyền giao diện — backend vẫn là nơi kiểm tra quyền thật sự. */
 const MATRIX: Record<Feature, UserRole[]> = {
@@ -38,6 +40,8 @@ const MATRIX: Record<Feature, UserRole[]> = {
   'reports.debt': ['ADMIN', 'ACCOUNTANT'],
   rules: ['ADMIN', 'SALES', 'WAREHOUSE', 'ACCOUNTANT'],
   'rules.write': ['ADMIN'],
+  catalog: ['ADMIN', 'SALES', 'WAREHOUSE', 'ACCOUNTANT'],
+  'catalog.write': ['ADMIN'],
 };
 
 export const can = (role: UserRole | undefined, feature: Feature) => !!role && MATRIX[feature].includes(role);
