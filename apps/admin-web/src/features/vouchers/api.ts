@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api/client';
-import type { Product, PurchaseReceipt, SalesVoucher, VoucherLine, Warehouse } from '@/lib/api/types';
+import type { CatalogCategory, CatalogProduct, CatalogUnit, Product, PurchaseReceipt, SalesVoucher, VoucherLine, Warehouse } from '@/lib/api/types';
 
 function mapLine(l: any): VoucherLine {
   return {
@@ -47,6 +47,8 @@ function mapOrder(o: any): SalesVoucher {
     status: o.status ?? 'PENDING_APPROVAL',
     paid: o.paidAmount ?? o.paid ?? 0,
     remaining: o.remainingAmount ?? (total - (o.paidAmount ?? o.paid ?? 0)),
+    shipmentId: o.shipments?.[0]?.id ?? o.shipmentId,
+    shipmentStatus: o.shipments?.[0]?.status ?? o.shipmentStatus,
     lines,
   };
 }
@@ -87,7 +89,7 @@ export const useSalesVouchers = (page: number) =>
 export function useCreatePurchaseReceipt() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (body: { warehouseId: string; lines: Array<{ skuId: string; quantity: number; unitCost: number }> }) => {
+    mutationFn: async (body: { warehouseId: string; receivedAt?: string; lines: Array<{ skuId: string; quantity: number; unitCost: number }> }) => {
       const raw = await api.post<any>('/purchase-receipts', body);
       return mapReceipt(raw.data);
     },
@@ -97,6 +99,46 @@ export function useCreatePurchaseReceipt() {
     },
   });
 }
+
+export function useApproveSalesOrder() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (orderId: string) => {
+      const raw = await api.post<any>(`/sales-orders/${orderId}/approve`, {});
+      return mapOrder(raw.data);
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['sales-vouchers'] }),
+  });
+}
+
+export function useDispatchShipment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (shipmentId: string) => (await api.post<any>(`/shipments/${shipmentId}/dispatch`, {})).data,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['sales-vouchers'] }),
+  });
+}
+
+export function useDeliverShipment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (shipmentId: string) => (await api.post<any>(`/shipments/${shipmentId}/deliver`, {})).data,
+    onSuccess: () => {
+      for (const k of ['sales-vouchers', 'invoices', 'dealers', 'reports', 'fulfillment-products']) {
+        qc.invalidateQueries({ queryKey: [k] });
+      }
+    },
+  });
+}
+
+export const useCategories = () =>
+  useQuery({ queryKey: ['categories'], staleTime: 5 * 60_000, queryFn: async () => (await api.get<CatalogCategory[]>('/categories')).data });
+
+export const useCatalogProducts = (includeInactive = false) =>
+  useQuery({ queryKey: ['catalog-products', includeInactive], queryFn: async () => (await api.get<CatalogProduct[]>('/products', { includeInactive: includeInactive ? 'true' : 'false', limit: 100 })).data });
+
+export const useCatalogUnits = (includeInactive = false) =>
+  useQuery({ queryKey: ['catalog-units', includeInactive], queryFn: async () => (await api.get<CatalogUnit[]>('/units', { includeInactive: includeInactive ? 'true' : 'false', limit: 100 })).data });
 
 export function useCreateSalesVoucher() {
   const qc = useQueryClient();

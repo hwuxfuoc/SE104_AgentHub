@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
-  BarChart3, Boxes, ClipboardList, FileDown, FileUp, LayoutDashboard, LogOut, Menu, Moon, PackageSearch, Settings2, Store, Sun, Wallet, X, FlaskConical,
+  BarChart3, Boxes, ClipboardList, FileDown, FileUp, Layers, LayoutDashboard, LogOut, Menu, Moon, PackageSearch, Ruler, Settings2, Store, Sun, Tag, Wallet, X, FlaskConical,
 } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { can, ROLE_LABELS, type Feature } from '@/auth/permissions';
@@ -39,6 +39,14 @@ const NAV: Array<{ group: string; items: NavItem[] }> = [
       { to: '/payments', label: 'Thu tiền & Công nợ', hint: 'Payments · BM5', icon: Wallet, feature: 'payments' },
       { to: '/invoices', label: 'Hóa đơn', hint: 'Invoices', icon: ClipboardList, feature: 'invoices' },
       { to: '/reports', label: 'Báo cáo tháng', hint: 'Reports · BM6', icon: BarChart3, feature: 'reports.sales' },
+    ],
+  },
+  {
+    group: 'Danh mục',
+    items: [
+      { to: '/catalog/dealer-tiers', label: 'Loại đại lý', hint: 'Dealer tiers · QĐ1', icon: Tag, feature: 'catalog' },
+      { to: '/catalog/products', label: 'Mặt hàng', hint: 'Products · QĐ2', icon: Layers, feature: 'catalog' },
+      { to: '/catalog/units', label: 'Đơn vị tính', hint: 'Units · QĐ2', icon: Ruler, feature: 'catalog' },
     ],
   },
   {
