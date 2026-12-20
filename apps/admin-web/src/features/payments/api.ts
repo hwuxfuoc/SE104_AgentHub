@@ -16,6 +16,7 @@ export function useCreatePayment() {
       qc.invalidateQueries({ queryKey: ['payments'] });
       qc.invalidateQueries({ queryKey: ['dealers'] });
       qc.invalidateQueries({ queryKey: ['invoices'] });
+      qc.invalidateQueries({ queryKey: ['sales-vouchers'] });
     },
   });
 }

@@ -96,6 +96,8 @@ export default function SalesVouchersPage() {
     { key: 'dealer', header: 'Đại lý', cell: (v) => <span className="font-medium">{v.dealerName}</span> },
     { key: 'status', header: 'Trạng thái', cell: (v) => <span className="text-muted text-xs">{statusLabel[v.status] ?? v.status}</span> },
     { key: 'total', header: 'Tổng tiền', align: 'right', cell: (v) => <b className="tabular">{formatVnd(v.total)}</b> },
+    { key: 'paid', header: 'Đã trả', align: 'right', cell: (v) => <span className="tabular text-success">{formatVnd(v.paid)}</span> },
+    { key: 'remaining', header: 'Còn lại', align: 'right', cell: (v) => <b className="tabular">{formatVnd(v.remaining)}</b> },
     {
       key: 'actions', header: '', align: 'right',
       cell: (v) => (
@@ -178,7 +180,7 @@ export default function SalesVouchersPage() {
           title={`Phiếu xuất ${selected.code}`}
           subtitle={`${selected.dealerName} · ${formatDate(selected.date)} · ${selected.status}`}
           lines={selected.lines}
-          summary={[['Tổng tiền', selected.total], ['Trả ngay', selected.paid], ['Còn lại', selected.remaining]]}
+          summary={[['Tổng tiền', selected.total], ['Đã trả', selected.paid], ['Còn lại', selected.remaining]]}
           onClose={() => setSelected(null)}
         />
       )}
