@@ -9,7 +9,7 @@ import { Overlay } from '@/components/ui/Overlay';
 import { useToast } from '@/components/ui/Toast';
 import { errorMessage } from '@/lib/api/errors';
 import type { PurchaseReceipt } from '@/lib/api/types';
-import { formatDate, formatVnd } from '@/lib/format';
+import { dateInputToIso, formatDate, formatVnd, toDateInput } from '@/lib/format';
 import { useCreatePurchaseReceipt, useProducts, usePurchaseReceipts, useWarehouses } from './api';
 import { LinesEditor, newLine, type LineDraft } from './LinesEditor';
 import { VoucherDetail } from './VoucherDetail';
@@ -22,7 +22,7 @@ export default function PurchaseReceiptsPage() {
   const [creating, setCreating] = useState(false);
   const [selected, setSelected] = useState<PurchaseReceipt | null>(null);
   const [warehouseId, setWarehouseId] = useState('');
-  const [receivedAt, setReceivedAt] = useState(() => new Date().toISOString().slice(0, 10));
+  const [receivedAt, setReceivedAt] = useState(() => toDateInput());
   const [lines, setLines] = useState<LineDraft[]>([newLine()]);
   const [formError, setFormError] = useState<string | null>(null);
   const { data, isLoading, error } = usePurchaseReceipts(page);
@@ -33,7 +33,7 @@ export default function PurchaseReceiptsPage() {
 
   const open = () => {
     setWarehouseId('');
-    setReceivedAt(new Date().toISOString().slice(0, 10));
+    setReceivedAt(toDateInput());
     setLines([newLine()]);
     setFormError(null);
     setCreating(true);
@@ -47,7 +47,7 @@ export default function PurchaseReceiptsPage() {
     try {
       const r = await create.mutateAsync({
         warehouseId,
-        receivedAt: receivedAt || undefined,
+        receivedAt: receivedAt ? dateInputToIso(receivedAt) : undefined,
         lines: lines.map((l) => ({ skuId: l.skuId, quantity: l.quantity!, unitCost: l.unitPrice! })),
       });
       toast.success(`Lập phiếu nhập ${r.code} thành công · tồn kho đã được cộng thêm`);

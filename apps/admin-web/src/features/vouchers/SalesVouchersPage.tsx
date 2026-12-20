@@ -5,13 +5,13 @@ import { useAuth } from '@/auth/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { Card, PageHeader } from '@/components/ui/Card';
 import { DataTable, Pagination, type Column } from '@/components/ui/DataTable';
-import { Select } from '@/components/ui/Fields';
+import { Input, Select } from '@/components/ui/Fields';
 import { MoneyInput } from '@/components/ui/MoneyInput';
 import { Overlay } from '@/components/ui/Overlay';
 import { useToast } from '@/components/ui/Toast';
 import { errorMessage } from '@/lib/api/errors';
 import type { SalesVoucher } from '@/lib/api/types';
-import { formatDate, formatVnd } from '@/lib/format';
+import { dateInputToIso, formatDate, formatVnd, toDateInput } from '@/lib/format';
 import { useDealerDebt, useDealers } from '@/features/dealers/api';
 import { useApproveSalesOrder, useCreateSalesVoucher, useDeliverShipment, useDispatchShipment, useProducts, useSalesVouchers, useWarehouses } from './api';
 import { LinesEditor, lineAmount, newLine, type LineDraft } from './LinesEditor';
@@ -27,6 +27,7 @@ export default function SalesVouchersPage() {
   const [selected, setSelected] = useState<SalesVoucher | null>(null);
   const [dealerId, setDealerId] = useState('');
   const [warehouseId, setWarehouseId] = useState('');
+  const [issueDate, setIssueDate] = useState(() => toDateInput());
   const [paidAmount, setPaidAmount] = useState<number | undefined>(0);
   const [lines, setLines] = useState<LineDraft[]>([newLine()]);
   const [formError, setFormError] = useState<string | null>(null);
@@ -49,6 +50,7 @@ export default function SalesVouchersPage() {
   const open = (id = '') => {
     setDealerId(id);
     setWarehouseId('');
+    setIssueDate(toDateInput());
     setPaidAmount(0);
     setLines([newLine()]);
     setFormError(null);
@@ -74,6 +76,7 @@ export default function SalesVouchersPage() {
         dealerId,
         warehouseId,
         paidAmount,
+        issueDate: issueDate ? dateInputToIso(issueDate) : undefined,
         items: lines.map((l) => ({ skuId: l.skuId, quantity: l.quantity! })),
       });
       toast.success(`Lập phiếu xuất ${v.code} thành công · trạng thái: ${v.status}`);
@@ -86,6 +89,8 @@ export default function SalesVouchersPage() {
   const statusLabel: Record<string, string> = {
     PENDING_APPROVAL: 'Chờ duyệt',
     APPROVED: 'Đã duyệt',
+    PROCESSING: 'Đang xử lý',
+    SHIPPED: 'Đang giao',
     COMPLETED: 'Hoàn tất',
     CANCELLED: 'Đã hủy',
   };
@@ -105,21 +110,30 @@ export default function SalesVouchersPage() {
           {v.status === 'PENDING_APPROVAL' && writable && (
             <Button size="sm" variant="secondary" icon={<CheckCircle className="size-3.5" />}
               loading={approve.isPending && approve.variables === v.id}
-              onClick={() => approve.mutate(v.id, { onError: (e) => toast.error(errorMessage(e)) })}>
+              onClick={() => approve.mutate(v.id, {
+                onSuccess: () => toast.success(`Đã duyệt phiếu xuất ${v.code}`),
+                onError: (e) => toast.error(errorMessage(e)),
+              })}>
               Duyệt đơn
             </Button>
           )}
-          {v.status === 'APPROVED' && v.shipmentStatus === 'PENDING_DISPATCH' && warehouseWritable && (
+          {v.status === 'APPROVED' && v.shipmentStatus === 'PREPARING' && warehouseWritable && (
             <Button size="sm" variant="secondary" icon={<Package className="size-3.5" />}
               loading={dispatch.isPending && dispatch.variables === v.shipmentId}
-              onClick={() => v.shipmentId && dispatch.mutate(v.shipmentId, { onError: (e) => toast.error(errorMessage(e)) })}>
+              onClick={() => v.shipmentId && dispatch.mutate(v.shipmentId, {
+                onSuccess: () => toast.success(`Đã xuất kho cho phiếu ${v.code}`),
+                onError: (e) => toast.error(errorMessage(e)),
+              })}>
               Xuất kho
             </Button>
           )}
           {v.shipmentStatus === 'SHIPPED' && warehouseWritable && (
             <Button size="sm" variant="secondary" icon={<Truck className="size-3.5" />}
               loading={deliver.isPending && deliver.variables === v.shipmentId}
-              onClick={() => v.shipmentId && deliver.mutate(v.shipmentId, { onError: (e) => toast.error(errorMessage(e)) })}>
+              onClick={() => v.shipmentId && deliver.mutate(v.shipmentId, {
+                onSuccess: () => toast.success(`Đã giao hàng và lập hóa đơn cho phiếu ${v.code}`),
+                onError: (e) => toast.error(errorMessage(e)),
+              })}>
               Giao hàng
             </Button>
           )}
@@ -159,6 +173,7 @@ export default function SalesVouchersPage() {
             <option value="">Chọn kho…</option>
             {warehouses?.filter((w) => w.isActive).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
           </Select>
+          <Input type="date" label="Ngày lập phiếu" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} />
           <LinesEditor mode="sales" lines={lines} onChange={setLines} products={products ?? []} />
           <MoneyInput label="Số tiền trả ngay khi giao hàng" value={paidAmount} onValueChange={setPaidAmount} />
           {debt && (

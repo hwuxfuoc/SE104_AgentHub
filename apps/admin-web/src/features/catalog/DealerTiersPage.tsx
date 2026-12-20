@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pencil, Plus, PowerOff } from 'lucide-react';
+import { Pencil, Plus, Power, PowerOff } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { can } from '@/auth/permissions';
 import { Button } from '@/components/ui/Button';
@@ -11,7 +11,7 @@ import { useToast } from '@/components/ui/Toast';
 import { errorMessage } from '@/lib/api/errors';
 import type { DealerTier } from '@/lib/api/types';
 import { formatNumber, formatVnd } from '@/lib/format';
-import { useDeactivateTier, useDealerTiers, useSaveTier } from './api';
+import { useDealerTiers, useSaveTier, useToggleTierActive } from './api';
 
 export default function DealerTiersPage() {
   const { user } = useAuth();
@@ -33,7 +33,7 @@ export default function DealerTiersPage() {
       cell: (t: DealerTier) => (
         <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
           <Button size="sm" variant="secondary" icon={<Pencil className="size-3.5" />} onClick={() => setEditing(t)}>Sửa</Button>
-          {t.isActive && <DeactivateButton tier={t} onError={(e) => toast.error(errorMessage(e))} />}
+          <ToggleTierActiveButton tier={t} onError={(e) => toast.error(errorMessage(e))} />
         </div>
       ),
     }] : []),
@@ -63,17 +63,17 @@ export default function DealerTiersPage() {
   );
 }
 
-function DeactivateButton({ tier, onError }: { tier: DealerTier; onError: (e: unknown) => void }) {
+function ToggleTierActiveButton({ tier, onError }: { tier: DealerTier; onError: (e: unknown) => void }) {
   const toast = useToast();
-  const deactivate = useDeactivateTier(tier.id);
+  const toggle = useToggleTierActive(tier.id);
   return (
-    <Button size="sm" variant="secondary" icon={<PowerOff className="size-3.5" />}
-      loading={deactivate.isPending}
-      onClick={() => deactivate.mutate(undefined, {
-        onSuccess: () => toast.success(`Đã vô hiệu hóa "${tier.name}"`),
+    <Button size="sm" variant="secondary" icon={tier.isActive ? <PowerOff className="size-3.5" /> : <Power className="size-3.5" />}
+      loading={toggle.isPending}
+      onClick={() => toggle.mutate(!tier.isActive, {
+        onSuccess: () => toast.success(tier.isActive ? `Đã vô hiệu hóa "${tier.name}"` : `Đã kích hoạt lại "${tier.name}"`),
         onError,
       })}>
-      Vô hiệu
+      {tier.isActive ? 'Vô hiệu' : 'Kích hoạt'}
     </Button>
   );
 }
@@ -91,7 +91,7 @@ function TierForm({ tier, onClose }: { tier?: DealerTier; onClose: () => void })
     const debt = Number(maxDebt);
     if (!tier && (Number.isNaN(debt) || debt < 0)) return setErr('Hạn mức nợ phải là số không âm.');
     try {
-      await save.mutateAsync(tier ? { name: name.trim(), maxDebt: tier.maxDebt } : { name: name.trim(), maxDebt: debt });
+      await save.mutateAsync(tier ? { name: name.trim() } : { name: name.trim(), maxDebt: debt });
       toast.success(tier ? 'Đã cập nhật loại đại lý.' : 'Đã thêm loại đại lý mới.');
       onClose();
     } catch (e) {

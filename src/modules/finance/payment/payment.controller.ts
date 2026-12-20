@@ -23,7 +23,11 @@ export class PaymentController {
     try {
       // If dealer role, only allow querying their own payments
       let dealerId = req.query.dealerId as string | undefined;
-      if (req.user?.role === 'DEALER' && req.user.dealerId) {
+      if (req.user?.role === 'DEALER') {
+        if (!req.user.dealerId) {
+          res.status(403).json({ success: false, code: 'FORBIDDEN', message: 'Tài khoản chưa liên kết đại lý' });
+          return;
+        }
         dealerId = req.user.dealerId;
       }
 
@@ -50,7 +54,7 @@ export class PaymentController {
       const payment = await PaymentService.getPaymentById(req.params.id);
 
       // If dealer, ensure it belongs to them
-      if (req.user?.role === 'DEALER' && req.user.dealerId && payment.dealerId !== req.user.dealerId) {
+      if (req.user?.role === 'DEALER' && payment.dealerId !== req.user.dealerId) {
         res.status(403).json({
           success: false,
           code: 'FORBIDDEN',

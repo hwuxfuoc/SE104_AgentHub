@@ -107,7 +107,10 @@ export function useApproveSalesOrder() {
       const raw = await api.post<any>(`/sales-orders/${orderId}/approve`, {});
       return mapOrder(raw.data);
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['sales-vouchers'] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['sales-vouchers'] });
+      qc.invalidateQueries({ queryKey: ['fulfillment-products'] });
+    },
   });
 }
 
@@ -115,7 +118,10 @@ export function useDispatchShipment() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (shipmentId: string) => (await api.post<any>(`/shipments/${shipmentId}/dispatch`, {})).data,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['sales-vouchers'] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['sales-vouchers'] });
+      qc.invalidateQueries({ queryKey: ['fulfillment-products'] });
+    },
   });
 }
 
@@ -135,15 +141,27 @@ export const useCategories = () =>
   useQuery({ queryKey: ['categories'], staleTime: 5 * 60_000, queryFn: async () => (await api.get<CatalogCategory[]>('/categories')).data });
 
 export const useCatalogProducts = (includeInactive = false) =>
-  useQuery({ queryKey: ['catalog-products', includeInactive], queryFn: async () => (await api.get<CatalogProduct[]>('/products', { includeInactive: includeInactive ? 'true' : 'false', limit: 100 })).data });
+  useQuery({
+    queryKey: ['catalog-products', includeInactive],
+    queryFn: async () => {
+      const list = (await api.get<CatalogProduct[]>('/products', { limit: 100 })).data;
+      return includeInactive ? list : list.filter((p) => p.isActive);
+    },
+  });
 
 export const useCatalogUnits = (includeInactive = false) =>
-  useQuery({ queryKey: ['catalog-units', includeInactive], queryFn: async () => (await api.get<CatalogUnit[]>('/units', { includeInactive: includeInactive ? 'true' : 'false', limit: 100 })).data });
+  useQuery({
+    queryKey: ['catalog-units', includeInactive],
+    queryFn: async () => {
+      const list = (await api.get<CatalogUnit[]>('/units', { limit: 100 })).data;
+      return includeInactive ? list : list.filter((u) => u.isActive);
+    },
+  });
 
 export function useCreateSalesVoucher() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (body: { dealerId: string; warehouseId: string; paidAmount: number; items: Array<{ skuId: string; quantity: number }>; notes?: string }) => {
+    mutationFn: async (body: { dealerId: string; warehouseId: string; paidAmount: number; issueDate?: string; items: Array<{ skuId: string; quantity: number }>; notes?: string }) => {
       const raw = await api.post<any>('/sales-vouchers', body);
       return mapOrder(raw.data);
     },

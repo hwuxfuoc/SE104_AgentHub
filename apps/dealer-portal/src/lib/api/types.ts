@@ -150,6 +150,9 @@ export interface SalesOrder {
   orderNumber: string;
   status: OrderStatus;
   totalAmount: number;
+  paidAmount?: number;
+  remainingAmount?: number;
+  issueDate?: string;
   notes?: string | null;
   createdAt: string;
   approvedAt?: string | null;

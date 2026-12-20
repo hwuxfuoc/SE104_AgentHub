@@ -45,9 +45,11 @@ export default function OrdersPage() {
         </Link>
       ),
     },
-    { key: 'date',   header: 'Ngày tạo',   cell: (o) => formatDate(o.createdAt) },
+    { key: 'date',   header: 'Ngày lập',   cell: (o) => formatDate(o.issueDate ?? o.createdAt) },
     { key: 'status', header: 'Trạng thái', cell: (o) => <OrderStatusBadge status={o.status as OrderStatus} /> },
     { key: 'total',  header: 'Tổng tiền', align: 'right', cell: (o) => <span className="tabular font-medium">{formatVnd(o.totalAmount)}</span> },
+    { key: 'paid',   header: 'Đã trả',    align: 'right', cell: (o) => <span className="tabular text-success">{formatVnd(o.paidAmount ?? 0)}</span> },
+    { key: 'rem',    header: 'Còn lại',   align: 'right', cell: (o) => <span className="tabular font-medium">{formatVnd(o.remainingAmount ?? (o.totalAmount - (o.paidAmount ?? 0)))}</span> },
   ];
 
   return (
