@@ -1,4 +1,5 @@
 import express from 'express';
+import { mountWebApps } from './web.js';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
@@ -62,6 +63,8 @@ export const createApp = () => {
   app.use('/api/v1/finance', creditRoutes);
   app.use('/api/v1/business-rules', businessRulesRoutes);
   app.use('/api/v1', fulfillmentRoutes);
+
+  mountWebApps(app);
 
   // 404 Handler
   app.use((_req, res) => {
