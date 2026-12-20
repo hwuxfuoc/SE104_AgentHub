@@ -37,7 +37,7 @@ export default function OrderDetailPage() {
 
       <PageHeader
         title={order.orderNumber}
-        description={`Ngày tạo: ${formatDate(order.createdAt)}`}
+        description={`Ngày lập: ${formatDate(order.issueDate ?? order.createdAt)}`}
         actions={<OrderStatusBadge status={order.status as OrderStatus} />}
       />
 
@@ -74,6 +74,14 @@ export default function OrderDetailPage() {
                   <tr className="border-t border-line bg-surface-2">
                     <td colSpan={4} className="px-4 py-3 text-right text-sm font-semibold">Tổng cộng</td>
                     <td className="px-4 py-3 text-right tabular text-base font-bold">{formatVnd(order.totalAmount)}</td>
+                  </tr>
+                  <tr className="border-t border-line bg-surface-2/60">
+                    <td colSpan={4} className="px-4 py-2 text-right text-xs text-muted">Đã trả</td>
+                    <td className="px-4 py-2 text-right tabular text-sm font-medium text-success">{formatVnd(order.paidAmount ?? 0)}</td>
+                  </tr>
+                  <tr className="border-t border-line bg-surface-2/60">
+                    <td colSpan={4} className="px-4 py-2 text-right text-xs text-muted">Còn lại</td>
+                    <td className="px-4 py-2 text-right tabular text-sm font-semibold">{formatVnd(order.remainingAmount ?? (order.totalAmount - (order.paidAmount ?? 0)))}</td>
                   </tr>
                 </tfoot>
               </table>

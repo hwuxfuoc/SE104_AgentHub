@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pencil, Plus } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { can } from '@/auth/permissions';
@@ -10,7 +10,7 @@ import { Overlay } from '@/components/ui/Overlay';
 import { useToast } from '@/components/ui/Toast';
 import { errorMessage } from '@/lib/api/errors';
 import type { CatalogProduct } from '@/lib/api/types';
-import { useCatalogProducts, useCategories, useSaveCatalogProduct, useToggleProductActive } from './api';
+import { useCatalogProducts, useCatalogUnits, useCategories, useSaveCatalogProduct, useToggleProductActive } from './api';
 
 export default function CatalogProductsPage() {
   const { user } = useAuth();
@@ -81,18 +81,34 @@ function ProductForm({ product, onClose }: { product?: CatalogProduct; onClose: 
   const toast = useToast();
   const save = useSaveCatalogProduct(product?.id);
   const { data: categories } = useCategories();
+  const { data: unitsData } = useCatalogUnits(false);
   const [code, setCode] = useState(product?.code ?? '');
   const [name, setName] = useState(product?.name ?? '');
   const [categoryId, setCategoryId] = useState(product?.categoryId ?? '');
+  const [unit, setUnit] = useState('');
   const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!product && !categoryId && categories?.length) {
+      setCategoryId(categories[0].id);
+    }
+  }, [product, categoryId, categories]);
+
+  useEffect(() => {
+    if (!product && !unit && unitsData?.items.length) {
+      setUnit(unitsData.items[0].name);
+    }
+  }, [product, unit, unitsData]);
 
   const submit = async () => {
     setErr(null);
     if (!code.trim()) return setErr('Mã mặt hàng không được để trống.');
     if (!name.trim()) return setErr('Tên mặt hàng không được để trống.');
+    if (!categoryId) return setErr('Vui lòng chọn danh mục cho mặt hàng.');
+    if (!product && !unit) return setErr('Vui lòng chọn đơn vị tính mặc định để tạo mã hàng (SKU).');
     try {
-      await save.mutateAsync({ code: code.trim(), name: name.trim(), categoryId: categoryId || undefined });
-      toast.success(product ? 'Đã cập nhật mặt hàng.' : 'Đã thêm mặt hàng mới.');
+      await save.mutateAsync({ code: code.trim(), name: name.trim(), categoryId, unit: product ? undefined : unit });
+      toast.success(product ? 'Đã cập nhật mặt hàng.' : 'Đã thêm mặt hàng và tạo SKU mặc định.');
       onClose();
     } catch (e) {
       setErr(errorMessage(e));
@@ -108,12 +124,18 @@ function ProductForm({ product, onClose }: { product?: CatalogProduct; onClose: 
     >
       <div className="space-y-4">
         {err && <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2.5 text-sm text-danger">{err}</p>}
-        <Input label="Mã mặt hàng" required value={code} onChange={(e) => setCode(e.target.value)} placeholder="VD: QD-001" />
-        <Input label="Tên mặt hàng" required value={name} onChange={(e) => setName(e.target.value)} placeholder="VD: Quạt đứng điện cơ" />
-        <Select label="Danh mục" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-          <option value="">Không phân loại</option>
+        <Input label="Mã mặt hàng" required value={code} onChange={(e) => setCode(e.target.value)} placeholder="VD: SP006" />
+        <Input label="Tên mặt hàng" required value={name} onChange={(e) => setName(e.target.value)} placeholder="VD: Máy xay sinh tố" />
+        <Select label="Danh mục" required value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+          <option value="">Chọn danh mục…</option>
           {categories?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </Select>
+        {!product && (
+          <Select label="Đơn vị tính mặc định (tạo SKU)" required value={unit} onChange={(e) => setUnit(e.target.value)}>
+            <option value="">Chọn đơn vị tính…</option>
+            {unitsData?.items.map((u) => <option key={u.id} value={u.name}>{u.name} ({u.code})</option>)}
+          </Select>
+        )}
       </div>
     </Overlay>
   );

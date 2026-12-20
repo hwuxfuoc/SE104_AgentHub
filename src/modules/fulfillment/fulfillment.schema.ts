@@ -13,7 +13,7 @@ const lineSchema = z.object({
 
 export const receiptSchema = z.object({
   warehouseId: z.string().min(1),
-  receivedAt: z.string().datetime().optional(),
+  receivedAt: z.string().datetime({ offset: true }).optional(),
   notes: z.string().max(500).optional(),
   lines: z.array(lineSchema).min(1).max(100),
 });
@@ -28,7 +28,7 @@ export const orderSchema = z.object({
   dealerId: z.string().min(1),
   warehouseId: z.string().min(1),
   paidAmount: z.number().int().nonnegative().max(2_147_483_647).optional().default(0),
-  issueDate: z.string().datetime().optional(),
+  issueDate: z.string().datetime({ offset: true }).optional(),
   notes: z.string().max(500).optional(),
   items: z.array(z.object({
     skuId: z.string().min(1),
