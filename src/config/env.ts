@@ -1,6 +1,12 @@
 import dotenv from 'dotenv';
 dotenv.config();
 
+if (process.env.NODE_ENV === 'production') {
+  if (!process.env.DATABASE_URL || !process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
+    throw new Error('Production requires DATABASE_URL and a JWT_SECRET of at least 32 characters');
+  }
+}
+
 export const ENV = {
   PORT: parseInt(process.env.PORT || '4000', 10),
   NODE_ENV: process.env.NODE_ENV || 'development',

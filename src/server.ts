@@ -4,7 +4,7 @@ import prisma from './config/prisma.js';
 
 const app = createApp();
 
-const server = app.listen(ENV.PORT, () => {
+const server = app.listen(ENV.PORT, process.env.HOST || '0.0.0.0', () => {
   console.log(`====================================================`);
   console.log(`🚀 SE104 Finance Backend & Integration Service`);
   console.log(`📡 Server running on http://localhost:${ENV.PORT}`);
