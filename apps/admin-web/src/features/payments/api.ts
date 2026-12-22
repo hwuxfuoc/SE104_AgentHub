@@ -2,8 +2,8 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { api, getPaged } from '@/lib/api/client';
 import type { Invoice, InvoiceStatus, Payment, PaymentInput } from '@/lib/api/types';
 
-export const usePayments = (page: number) =>
-  useQuery({ queryKey: ['payments', page], queryFn: () => getPaged<Payment>('/payments', { page, limit: 10 }), placeholderData: keepPreviousData });
+export const usePayments = (page: number, enabled = true) =>
+  useQuery({ queryKey: ['payments', page], enabled, queryFn: () => getPaged<Payment>('/payments', { page, limit: 10 }), placeholderData: keepPreviousData });
 
 export const useInvoices = (page: number, status: InvoiceStatus | '') =>
   useQuery({ queryKey: ['invoices', page, status], queryFn: () => getPaged<Invoice>('/invoices', { page, limit: 10, status }), placeholderData: keepPreviousData });

@@ -32,7 +32,7 @@ export default function ProfilePage() {
             <InfoRow icon={Building2} label="Tên đại lý" value={p.name} />
             <InfoRow icon={null}      label="Mã đại lý"  value={<span className="font-mono font-medium">{p.code}</span>} />
             <InfoRow icon={Phone}     label="Điện thoại" value={p.phone} />
-            <InfoRow icon={Mail}      label="Email"      value={p.email} />
+            <InfoRow icon={Mail}      label="Email"      value={p.email || '—'} />
             <InfoRow icon={MapPin}    label="Địa chỉ"    value={p.address} />
             <InfoRow icon={null}      label="Quận"       value={p.district.name} />
           </div>
@@ -69,7 +69,7 @@ export default function ProfilePage() {
               <div className="h-2 overflow-hidden rounded-full bg-surface-2">
                 <div
                   className="h-full rounded-full bg-brand transition-all"
-                  style={{ width: `${Math.min(100, (p.currentDebt / p.tier.maxDebt) * 100)}%` }}
+                  style={{ width: `${p.tier.maxDebt > 0 ? Math.min(100, (p.currentDebt / p.tier.maxDebt) * 100) : (p.currentDebt > 0 ? 100 : 0)}%` }}
                 />
               </div>
               <div className="mt-2 flex justify-between text-xs text-muted">

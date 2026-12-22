@@ -111,7 +111,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         <p className="mb-1 flex items-center gap-1.5 font-semibold text-white">
           <FlaskConical className="size-3.5" /> Chế độ dữ liệu: {API_MODE === 'mock' ? 'Mock' : 'Backend thật'}
         </p>
-        {API_MODE === 'mock' ? 'Dữ liệu giả lập trong trình duyệt. Mục gắn MOCK chưa có API backend.' : 'Mục gắn MOCK vẫn chưa có API backend.'}
+        {API_MODE === 'mock' ? 'Dữ liệu giả lập trong trình duyệt.' : 'Kết nối trực tiếp API backend và cơ sở dữ liệu.'}
       </div>
     </div>
   );

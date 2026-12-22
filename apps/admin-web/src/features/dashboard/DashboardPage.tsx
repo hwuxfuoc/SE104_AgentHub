@@ -34,7 +34,7 @@ export default function DashboardPage() {
     enabled: canSales,
     queryFn: async () => (await api.get<SalesReport>('/reports/sales', { month: now.getMonth() + 1, year: now.getFullYear() })).data,
   });
-  const payments = usePayments(1);
+  const payments = usePayments(1, canPay);
 
   const all = dealers.data?.items ?? [];
   const totalDebt = all.reduce((s, d) => s + d.currentDebt, 0);
@@ -82,7 +82,7 @@ export default function DashboardPage() {
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium">{d.name}</p>
                       <div className="mt-1.5 h-1.5 overflow-hidden bg-surface-2">
-                        <div className={cn('h-full', d.currentDebt > d.tier.maxDebt ? 'bg-danger' : d.currentDebt / d.tier.maxDebt >= 0.7 ? 'bg-warning' : 'bg-brand')} style={{ width: `${Math.min(100, (d.currentDebt / d.tier.maxDebt) * 100)}%` }} />
+                        <div className={cn('h-full', d.currentDebt > d.tier.maxDebt ? 'bg-danger' : d.tier.maxDebt > 0 && d.currentDebt / d.tier.maxDebt >= 0.7 ? 'bg-warning' : 'bg-brand')} style={{ width: `${d.tier.maxDebt > 0 ? Math.min(100, (d.currentDebt / d.tier.maxDebt) * 100) : (d.currentDebt > 0 ? 100 : 0)}%` }} />
                       </div>
                     </div>
                     <div className="text-right">

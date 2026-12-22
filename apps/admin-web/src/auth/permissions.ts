@@ -32,7 +32,7 @@ const MATRIX: Record<Feature, UserRole[]> = {
   'dealers.write': ['ADMIN', 'SALES'],
   products: ['ADMIN', 'SALES', 'WAREHOUSE'],
   'purchase-receipts': ['ADMIN', 'WAREHOUSE', 'ACCOUNTANT'],
-  'sales-vouchers': ['ADMIN', 'SALES', 'ACCOUNTANT'],
+  'sales-vouchers': ['ADMIN', 'SALES', 'WAREHOUSE', 'ACCOUNTANT'],
   payments: ['ADMIN', 'ACCOUNTANT', 'SALES'],
   'payments.write': ['ADMIN', 'ACCOUNTANT'],
   invoices: ['ADMIN', 'ACCOUNTANT', 'SALES'],

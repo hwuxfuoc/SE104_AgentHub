@@ -70,7 +70,7 @@ export default function LoginPage() {
             {[
               [Warehouse, 'Nhập – xuất kho và tồn kho theo thời gian thực'],
               [TrendingUp, 'Báo cáo doanh số và công nợ theo tháng (BM6)'],
-              [ShieldCheck, 'Phân quyền theo vai trò, ghi nhật ký mọi thao tác'],
+              [ShieldCheck, 'Phân quyền theo vai trò, lưu người và thời điểm cập nhật gần nhất'],
             ].map(([Icon, text]) => {
               const I = Icon as typeof Warehouse;
               return (

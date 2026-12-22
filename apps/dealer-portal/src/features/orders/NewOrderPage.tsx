@@ -34,10 +34,15 @@ export default function NewOrderPage() {
 
   const total = lines.reduce((sum, ln) => {
     const sku = skus.find((s) => s.id === ln.skuId);
-    return sum + (sku ? sku.exportPrice * ln.quantity : 0);
+    return sum + (sku && sku.exportPrice !== null ? sku.exportPrice * ln.quantity : 0);
   }, 0);
 
-  const canSubmit = !!user?.dealerId && !!selectedWarehouseId && lines.some((l) => l.skuId);
+  const selectedLines = lines.filter((l) => l.skuId);
+  const hasUnpriced = selectedLines.some((l) => {
+    const sku = skus.find((s) => s.id === l.skuId);
+    return !sku || sku.exportPrice === null;
+  });
+  const canSubmit = !!user?.dealerId && !!selectedWarehouseId && selectedLines.length > 0 && !hasUnpriced;
 
   const handleSubmit = () => {
     if (!user?.dealerId || !selectedWarehouseId) return;
@@ -81,11 +86,13 @@ export default function NewOrderPage() {
                   >
                     <option value="">— Chọn sản phẩm —</option>
                     {skus.map((s) => (
-                      <option key={s.id} value={s.id}>{s.productName} ({s.unit})</option>
+                      <option key={s.id} value={s.id} disabled={s.exportPrice === null}>
+                        {s.productName} ({s.unit}){s.exportPrice === null ? ' · Chưa có giá' : ''}
+                      </option>
                     ))}
                   </Select>
 
-                  <div className="flex items-center gap-1">
+                  <div className="flex flex-col">
                     {i === 0 && <label className="mb-1.5 block text-xs font-medium text-muted">Số lượng</label>}
                     <div className="flex h-10 items-center rounded-xl border border-line bg-surface">
                       <button type="button" onClick={() => setQty(i, ln.quantity - 1)} className="cursor-pointer px-2 text-muted hover:text-ink">
@@ -100,7 +107,9 @@ export default function NewOrderPage() {
 
                   <div className="pb-0.5 text-right">
                     {i === 0 && <p className="mb-1.5 text-xs font-medium text-muted">Thành tiền</p>}
-                    <p className="text-sm font-medium tabular">{sku ? formatVnd(sku.exportPrice * ln.quantity) : '—'}</p>
+                    <p className="text-sm font-medium tabular">
+                      {sku ? (sku.exportPrice !== null ? formatVnd(sku.exportPrice * ln.quantity) : 'Chưa có giá') : '—'}
+                    </p>
                   </div>
 
                   <div className={i === 0 ? 'pt-5' : ''}>
