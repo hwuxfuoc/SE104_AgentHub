@@ -79,7 +79,7 @@ export default function DealerDetailPage() {
               Sửa hồ sơ
             </Button>
           )}
-          {can(user?.role, 'sales-vouchers') && user?.role !== 'ACCOUNTANT' && (
+          {(user?.role === 'ADMIN' || user?.role === 'SALES') && (
             <Link to={`/sales-vouchers?dealerId=${id}&new=1`}>
               <Button variant="secondary" icon={<FileUp className="size-4" />}>Lập phiếu xuất</Button>
             </Link>

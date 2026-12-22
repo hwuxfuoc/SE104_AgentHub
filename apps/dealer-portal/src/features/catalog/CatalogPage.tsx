@@ -59,7 +59,9 @@ export default function CatalogPage() {
                     <td className="px-4 py-3 font-medium">{s.productName}</td>
                     <td className="px-4 py-3 text-muted">{s.category}</td>
                     <td className="px-4 py-3 text-muted">{s.unit}</td>
-                    <td className="px-4 py-3 text-right font-semibold tabular">{formatVnd(s.exportPrice)}</td>
+                    <td className="px-4 py-3 text-right font-semibold tabular">
+                      {s.exportPrice !== null ? formatVnd(s.exportPrice) : <span className="font-normal text-muted">Chưa có giá</span>}
+                    </td>
                     <td className="px-4 py-3">
                       {promo ? (
                         <span className="inline-flex items-center gap-1.5 rounded-full bg-warning-soft px-2.5 py-0.5 text-xs font-medium text-warning">

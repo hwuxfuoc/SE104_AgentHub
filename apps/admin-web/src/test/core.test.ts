@@ -15,6 +15,9 @@ describe('permissions', () => {
     expect(can('SALES', 'payments.write')).toBe(false);
     expect(can('SALES', 'reports.debt')).toBe(false);
   });
+  it('Thủ kho được truy cập phiếu xuất để xuất kho và giao hàng', () => {
+    expect(can('WAREHOUSE', 'sales-vouchers')).toBe(true);
+  });
 });
 
 describe('format', () => {

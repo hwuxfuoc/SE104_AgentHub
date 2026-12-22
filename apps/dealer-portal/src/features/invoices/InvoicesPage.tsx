@@ -80,7 +80,7 @@ export default function InvoicesPage() {
           loading={invoices.isLoading}
           rowKey={(inv) => inv.id}
           emptyTitle="Không có hóa đơn"
-          emptyDescription="Hóa đơn sẽ được tạo khi đơn hàng được phê duyệt."
+          emptyDescription="Hóa đơn sẽ được tạo khi đơn hàng được giao thành công."
         />
       </Card>
     </>

@@ -5,7 +5,8 @@ import type { Category, Pricing, Product, Promotion, Sku } from '@/lib/api/types
 type CatalogSku = Sku & {
   productName?: string;
   category?: string;
-  exportPrice?: number;
+  exportPrice?: number | null;
+  price?: { exportPrice?: number } | null;
 };
 
 export interface CatalogItem {
@@ -14,7 +15,7 @@ export interface CatalogItem {
   productName: string;
   category: string;
   unit: string;
-  exportPrice: number;
+  exportPrice: number | null;
 }
 
 export function useCatalog() {
@@ -42,7 +43,7 @@ export function useCatalog() {
             productName: product?.name ?? sku.productName ?? sku.code,
             category: category?.name ?? sku.category ?? '',
             unit: sku.unit,
-            exportPrice: priceBySku.get(sku.id) ?? sku.exportPrice ?? 0,
+            exportPrice: priceBySku.get(sku.id) ?? sku.price?.exportPrice ?? sku.exportPrice ?? null,
           };
         }),
         promotions: promotions.data,
