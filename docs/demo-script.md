@@ -1,6 +1,6 @@
 # Kịch bản demo AgentHub
 
-Kịch bản này trình bày luồng chính từ tiếp nhận đại lý, nhập kho, đặt hàng, giao hàng, ghi nhận công nợ đến thu tiền và báo cáo. Thời lượng gợi ý: **15–20 phút**. Nội dung được đối chiếu với mã nguồn tại `main` commit `776c1bc`; số liệu mẫu chỉ đúng với database demo mới, chưa có giao dịch phát sinh khác.
+Kịch bản này trình bày luồng chính từ tiếp nhận đại lý, nhập kho, đặt hàng, giao hàng, ghi nhận công nợ đến thu tiền và báo cáo. Thời lượng gợi ý: **15–20 phút**. Nội dung được đối chiếu với mã nguồn hiện tại trong repository; số liệu mẫu chỉ đúng với database demo mới, chưa có giao dịch phát sinh khác.
 
 ## 1. Chuẩn bị trước buổi demo
 
@@ -8,7 +8,7 @@ Kịch bản này trình bày luồng chính từ tiếp nhận đại lý, nh�
 
 - Node.js 22, PostgreSQL 18 hoặc Docker và Docker Compose.
 - Backend: `http://localhost:4000`; Admin Web: `http://localhost:5173`; Dealer Portal: `http://localhost:5174`.
-- Cần có một PowerShell riêng để gọi API ở bước duyệt và giao hàng. Các lệnh dưới đây dành cho PowerShell, không dùng nguyên văn trong Bash.
+- Có thể thực hiện toàn bộ luồng duyệt, xuất kho và xác nhận giao trên Admin Web; không cần gọi API thủ công.
 - Hai giao diện hiện mặc định dùng API thật nếu `VITE_API_MODE` không được đặt là `mock`. Kiểm tra nhãn **Backend thật** trên giao diện trước khi trình bày.
 
 **Chỉ sử dụng database local/demo riêng.** Lệnh seed hiện tại cập nhật cấu hình và xóa các giao dịch tài chính trước khi tạo lại dữ liệu mẫu; không chạy trên database có dữ liệu cần giữ. Database demo mới là điều kiện để các con số bên dưới khớp. Nếu dùng database đã có dữ liệu, ghi lại tồn kho, giá và công nợ trước khi bắt đầu, rồi đối chiếu theo mức tăng/giảm thay vì khẳng định các số dư mẫu.
@@ -104,48 +104,21 @@ Không cần đoán ID hoặc mã chứng từ: mã và ID do hệ thống sinh.
 
 **Lời dẫn gợi ý:** “Đơn được tạo ở trạng thái chờ duyệt. Khi duyệt, backend mới kiểm tra tồn và hạn mức, sau đó giữ hàng.”
 
-### Bước 5 — Duyệt, xuất kho và xác nhận giao qua API (3–4 phút)
+### Bước 5 — Duyệt đơn, xuất kho và xác nhận giao trên Admin Web (3–4 phút)
 
-Giao diện nội bộ hiện chưa có nút cho chuỗi duyệt–xuất–giao. Thực hiện bước này bằng API và trình bày rõ đây là thao tác backend. Trong một PowerShell riêng, lấy token Admin:
+**Thao tác:** Đăng nhập Admin Web bằng Admin hoặc Sales, mở **Kho & Bán hàng → Phiếu xuất hàng**. Tìm đơn vừa tạo ở bước 4, kiểm tra đại lý, tổng tiền và trạng thái **Chờ duyệt**, rồi bấm **Duyệt đơn**.
 
-```powershell
-$demoBase = 'http://localhost:4000/api/v1'
-$demoLogin = Invoke-RestMethod -Method Post -Uri "$demoBase/auth/login" `
-  -ContentType 'application/json' `
-  -Body (@{ email = 'admin@agenthub.vn'; password = 'password123' } | ConvertTo-Json)
-$demoHeaders = @{ Authorization = "Bearer $($demoLogin.data.token)" }
-```
+Sau khi duyệt thành công, chuyển sang tài khoản Admin hoặc Warehouse, mở lại **Phiếu xuất hàng** và bấm **Xuất kho** trên phiếu đã duyệt. Khi hàng đã được giao thực tế, bấm **Giao hàng** để xác nhận giao thành công. Nếu đang dùng một tài khoản Admin, có thể thực hiện cả ba thao tác bằng tài khoản đó.
 
-Thay `DAN_ID_DON_VUA_TAO` bằng ID đã ghi ở bước 4. Không dùng số đơn `DH-...` thay cho ID:
+Các nút chỉ xuất hiện khi phiếu ở đúng trạng thái:
 
-```powershell
-$demoOrderId = 'DAN_ID_DON_VUA_TAO'
-$demoOrder = Invoke-RestMethod -Method Get -Uri "$demoBase/sales-orders/$demoOrderId" -Headers $demoHeaders
-$demoOrder.data | Select-Object id, orderNumber, status, totalAmount
-```
+- **Duyệt đơn:** phiếu đang **Chờ duyệt**; tài khoản Admin hoặc Sales.
+- **Xuất kho:** phiếu đã **Đã duyệt**, hàng đang ở trạng thái chuẩn bị xuất; tài khoản Admin hoặc Warehouse.
+- **Giao hàng:** hàng đã **Đang giao**; tài khoản Admin hoặc Warehouse. Chỉ bấm sau khi giao hàng thực tế.
 
-Kiểm tra đúng số đơn, trạng thái `PENDING_APPROVAL` và tổng **612000** trước khi tiếp tục. Sau đó chạy lần lượt:
+**Kết quả:** Duyệt đơn kiểm tra hạn mức QĐ3 và tồn khả dụng, sau đó giữ hàng. Xuất kho trừ tồn và chuyển đơn sang **Đang giao**. Xác nhận giao chuyển đơn sang **Hoàn tất**, tạo hóa đơn và ghi nhận công nợ. Tải lại đơn trên Dealer Portal để xem trạng thái; ở Admin Web có thể kiểm tra tồn kho, hóa đơn và công nợ. Với database demo mới, nợ DL-001 dự kiến tăng từ **4.500.000đ** lên **5.112.000đ**.
 
-```powershell
-$demoApproved = Invoke-RestMethod -Method Post `
-  -Uri "$demoBase/sales-orders/$demoOrderId/approve" -Headers $demoHeaders
-$demoApproved.data | Select-Object id, orderNumber, status, totalAmount
-$demoApproved.data.shipments | Select-Object id, shipmentNumber, status
-
-$demoShipmentId = $demoApproved.data.shipments[0].id
-$demoDispatched = Invoke-RestMethod -Method Post `
-  -Uri "$demoBase/shipments/$demoShipmentId/dispatch" -Headers $demoHeaders
-$demoDispatched.data | Select-Object id, shipmentNumber, status
-
-$demoDelivered = Invoke-RestMethod -Method Post `
-  -Uri "$demoBase/shipments/$demoShipmentId/deliver" -Headers $demoHeaders
-$demoDelivered.data.shipment | Select-Object id, shipmentNumber, status
-$demoDelivered.data.invoicing.invoice | Select-Object id, invoiceNumber, totalAmount, status
-```
-
-**Kết quả:** Đơn chuyển `APPROVED`, shipment chuyển `SHIPPED` rồi `DELIVERED`; hóa đơn được tạo một lần. Tải lại đơn trên Dealer Portal để xem trạng thái **Hoàn tất**, sau đó mở **Hóa đơn** và **Công nợ**. Nợ DL-001 dự kiến tăng từ **4.500.000đ** lên **5.112.000đ**. Trên Admin Web, kiểm tra tồn kho đã giảm 2 cái.
-
-Nếu API báo thiếu tồn hoặc vượt QĐ3, dừng và kiểm tra kho, đại lý, số dư và đơn đang cam kết; không tiếp tục các lệnh sau như thể bước duyệt đã thành công.
+Sau mỗi thao tác, chờ thông báo thành công và kiểm tra trạng thái trước khi bấm bước tiếp theo. Nếu hệ thống báo thiếu tồn (`INSUFFICIENT_STOCK`) hoặc vượt hạn mức (`RULE_VIOLATION_QD3`), dừng lại để kiểm tra tồn kho, công nợ và các đơn đã duyệt; không tiếp tục như thể thao tác đã thành công.
 
 ### Bước 6 — Phiếu thu BM5 và QĐ5 (2 phút)
 
@@ -176,7 +149,7 @@ Nếu API báo thiếu tồn hoặc vượt QĐ3, dừng và kiểm tra kho, đ�
 ## 3. Các điểm cần trình bày đúng phạm vi
 
 - **Khuyến mãi:** Có API cấu hình/tra cứu và giao diện đại lý hiển thị chương trình. Việc áp dụng giảm giá vào đơn và cách kết hợp với QĐ3 chưa được chốt; không khẳng định đơn demo đã được giảm giá.
-- **BM3:** Màn hình tạo yêu cầu chờ duyệt; tiền thu hiện thực hiện riêng qua BM5. Chưa trình bày là đã có toàn bộ luồng thanh toán ngay trên phiếu xuất.
+- **BM3:** Dealer Portal cho phép đại lý tạo đơn chờ duyệt; Admin Web có màn hình lập phiếu xuất và các nút **Duyệt đơn**, **Xuất kho**, **Giao hàng** theo trạng thái và quyền tài khoản. Form nội bộ có trường tiền trả ngay khi giao; trường này không tạo phiếu thu BM5. Các khoản thu công nợ sau đó vẫn lập riêng qua BM5.
 - **Số phiếu và chi tiết chứng từ:** Giao diện Admin hiện có thể hiển thị mã đơn từ một phần ID thay vì `orderNumber`; dùng số đơn trên Dealer Portal hoặc phản hồi API để đối chiếu. Việc lưu ảnh chụp tên mặt hàng/đơn vị trên chứng từ còn cần rà theo báo cáo.
 - **Loại đại lý:** `/dealer-tiers` hiện là API tra cứu. Màn hình QĐ7 thay đổi giá trị cấu hình và hạn mức; chưa chứng minh được việc thêm/sửa loại đại lý từ giao diện.
 - **Quyền truy cập và giao dịch đồng thời:** Demo là chuỗi thao tác đơn lẻ, không thay thế kiểm thử phân quyền toàn bộ endpoint, kiểm thử cạnh tranh công nợ hoặc nghiệm thu bảo mật.
@@ -187,5 +160,5 @@ Nếu API báo thiếu tồn hoặc vượt QĐ3, dừng và kiểm tra kho, đ�
 - [ ] Backend trả `UP`; cả hai frontend hiển thị chế độ **Backend thật**.
 - [ ] Đăng nhập được Admin và `dealer1`; Kho chính và Quạt đứng điện cơ có thể chọn.
 - [ ] QĐ3 là 102%; ghi lại nợ DL-001 và tồn kho trước khi thao tác.
-- [ ] Chuẩn bị PowerShell để lấy token, nhập đúng ID đơn và thực hiện các bước duyệt–giao.
+- [ ] Đăng nhập được tài khoản Admin/Sales để duyệt và Admin/Warehouse để xuất kho, xác nhận giao.
 - [ ] Chuẩn bị nói rõ các chức năng dùng API và các giới hạn ở mục 3.
