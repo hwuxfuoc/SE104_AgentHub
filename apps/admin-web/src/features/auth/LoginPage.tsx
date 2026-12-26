@@ -84,7 +84,7 @@ export default function LoginPage() {
             })}
           </ul>
         </div>
-        <p className="relative text-xs text-white/40">© 2026 SE104 · AgentHub</p>
+        <p className="relative text-xs text-white/40">(C) SE104.R11 - Nhom1QLCĐL</p>
       </section>
 
       <section className="grid place-items-center p-6">
